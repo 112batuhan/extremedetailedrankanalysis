@@ -1,0 +1,18 @@
+# OTR26 finals + grand finals maps (as played), used as the example pool.
+# Format: SLOT beatmap_id (or a beatmap URL). Slots: NM, HD, HR, DT, EZ, FL, FM, TB. Number suffixes are fine (NM1, DT2).
+
+NM1 5179198   # Rish feat. Choko - Paa ~PaPaPaPaa ver~ [pa pa pa pa papa pa]
+NM2 5228654   # Tyler, The Creator - Sugar On My Tongue [Sweet]
+NM3 4365546   # Cattle Decapitation - Circo Inhumanitas [Extra]
+NM4 5802529   # XenjeS - GEAR SHIFT [NUKED MAP 4]
+NM5 5802506   # Akiri x ZxNX feat. eili - Hilarya [Densha Galaxie]
+HD1 5638582   # Ellen Joe (CV: Shion Wakayama) - MoeChakkaFire [shaaaak]
+HD2 3179973   # forest - 60th Summer of Love [eXtReme]
+HD3 5072341   # Finger Eleven - Paralyzer [xplklo's Expert]
+HR1 5802534   # Xennzor & flures - Restless [oko's Suffering (OTR26 Edit)]
+HR2 5462226   # Gesu No Kiwami Otome - Watashi Igai Watashi Janai no [Bean-jam cakes.]
+HR3 4390052   # sokoninaru - saitei [zelq's extra]
+DT1 5585702   # EmoCosine - Cutter [Ix's Insane]
+DT2 4001316   # ClariS - Connect [Colorful]
+FM1 5378366   # paranoid void - Utsukushii Kodoku [Escapism [BOB EDIT]]
+FM2 5743578   # Lucy Bedroque - MADAME LUCY [SYXXSYXX]

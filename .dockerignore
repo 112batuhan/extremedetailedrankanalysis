@@ -1,0 +1,12 @@
+# never ship secrets or the raw API cache
+.env
+.env.*
+*.env
+data/
+reference/
+.claude/
+__pycache__/
+*.pyc
+exp_*.py
+fetch_*.py
+build.py

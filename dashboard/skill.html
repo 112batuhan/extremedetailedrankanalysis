@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skill formula · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="skill">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html" aria-current="page">Skill</a>
+  </div>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>Skill formula</h1>
+  <p class="lede">The rank formula’s scale, applied to measured skill instead of rank: a straight line in expected score, fitted so that a typical player of any rank keeps roughly their rank value.</p>
+  <span class="formula">value = α + β · E[share | skill, pool]</span>
+</header>
+
+<div class="bar" role="region" aria-label="Skill formula settings">
+  <div class="wrap">
+    <div class="ctl"><label for="cap">Team cap</label><div class="row"><input id="cap" type="range" min="14000" max="26000" step="250" value="20000"><output id="capO"></output></div></div>
+    <div class="ctl"><label for="K">Katsayı K</label><div class="row"><input id="K" type="range" min="0" max="100" step="1"><output id="KO"></output><button type="button" class="btn ghost" id="Kbest" style="padding:.2rem .5rem;font-size:.78rem">Use fairest K</button></div></div>
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
+      <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
+      <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="ans-h">
+  <div class="sec-head"><h2 id="ans-h">How fair is the cap?</h2>
+  <p class="ink2">Each Turkish star registers with the strongest partner the cap allows and faces two equal players at the cap. 50% is perfectly fair. Partners and cap-level opponents are treated as typical players for their global rank.</p></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-labelledby="teams-h">
+  <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
+  <div class="grid2"><div class="card"><h3>Every star’s best team</h3><p class="small muted" style="margin:.3rem 0 .6rem">The strongest partner the cap allows, against two equal cap players.</p><div class="tablebox" style="max-height:380px"><table id="stars"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">Partner rank</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="card"><h3>Check a team</h3>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-300 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <div class="team">
+      <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
+      <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
+      <datalist id="plist"></datalist>
+    </div>
+    <div id="teamOut" style="margin-top:1rem"></div></div></div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
+  <p class="ink2">Expected score on the current pool and the resulting value. Players without o!TR matches use the skill their pp predicts. Players rated on the overview page are listed too.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How the skill formula works</h2></div>
+  <div class="card prose">
+    <span class="formula">value = α + β · E[share | skill, pool]
+α, β  = straight-line fit of the rank formula (at this K) to the expected score of typical players, ranks #50 to #150,000</span>
+    <p>Because value is a straight line in expected score, equal value sums give equal expected team scores, so the formula is fair by construction inside the model. In practice it is only as fair as the ratings are accurate. K does not change who is stronger here; it only sets which rank-formula curve α and β are fitted to, and so how many value points a given score gap costs. Unlike <a href="skillpp.html">Skill-pp</a> it has no ceiling, so a far-ahead star may be unable to register under a tight cap.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="overview">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+  </div>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>Who is actually strong? Turkey’s top 300, rated by what they score on real tournament maps</h1>
+  <p class="lede">Every rating below comes from individual ScoreV2 scores in o!TR-verified matches from the last three years, adjusted for how hard each map actually played. Players without recent matches are estimated from players with similar pp.</p>
+  <div class="facts" id="facts"></div>
+</header>
+
+<div class="bar" role="region" aria-label="Pool settings">
+  <div class="wrap">
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <p class="hint">Sets the maps behind every expected score. Carries over to the formula pages.</p>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="f-h">
+  <div class="sec-head"><h2 id="f-h">Four value formulas</h2>
+  <p class="ink2">A 2v2 ScoreV2 map is won by the higher <i>sum</i> of two scores, so a cap is fair when value is a straight line in expected score. Each formula has its own page with only the settings it uses: its cap fairness, every player’s value, and a team checker. The team cap carries over between them.</p></div>
+  <div class="flist">
+    <a href="skillpp.html"><h3>Skill-pp <span class="rec">recommended</span></h3>
+      <p class="small ink2">Value from the pp a player’s tournament scores play like. Linear in expected score, so no K to tune. Settings: cap, pp floor, edge bend.</p><span class="go">Open →</span>
+      <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)</span></a>
+    <a href="rank.html"><h3>Rank</h3>
+      <p class="small ink2">The existing formula, from global rank alone. Settings: cap, K.</p><span class="go">Open →</span>
+      <span class="formula">value = 26911 − 1890·ln(rank + K) − 1890·K/(rank + K)</span></a>
+    <a href="hybrid.html"><h3>Hybrid</h3>
+      <p class="small ink2">The rank value plus a form bonus for players with o!TR matches. Settings: cap, K, form weight λ.</p><span class="go">Open →</span>
+      <span class="formula">value = Rank value + λ · β · (E[share | measured] − E[share | typical for rank])</span></a>
+    <a href="skill.html"><h3>Skill</h3>
+      <p class="small ink2">The rank formula’s scale, applied to measured skill instead of rank. Settings: cap, K.</p><span class="go">Open →</span>
+      <span class="formula">value = α + β · E[share | skill, pool]</span></a>
+  </div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">All 300 players</h2>
+  <p class="ink2">Skill is on a scale where the TR top 300 average 0 with a spread of 1. The bar shows the estimate and its 90% range. Click a row to see that player’s scores against the model.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl" class="pick"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <div class="card" id="detail" hidden></div>
+</section>
+
+<section aria-labelledby="pool-h">
+  <div class="sec-head"><h2 id="pool-h">Expected scores on any map</h2>
+  <p class="ink2">Paste a beatmap ID or link and pick the mods. The star rating comes live from osu!. The map’s curve comes from the fetched matches if it was played there, from o!TR’s worldwide scores if it’s on o!TR, and otherwise from its star rating alone. Set <b>Maps used</b> to <b>Mappool</b>, here or on any formula page, to run the cap and team numbers on these maps.</p></div>
+  <div class="card" style="display:grid;gap:.8rem">
+    <form id="addMap" class="tools" autocomplete="off">
+      <input id="mapId" type="text" placeholder="Beatmap ID or link" aria-label="Beatmap ID or link" style="min-width:min(100%,260px)">
+      <select id="mapMods" aria-label="Mods"><option>NM</option><option>HD</option><option>HR</option><option>DT</option><option>FM</option><option>EZ</option><option>FL</option><option>HDHR</option><option>HDDT</option><option>HT</option></select>
+      <button class="btn" type="submit" id="addBtn">Add map</button>
+      <button class="btn ghost" type="button" id="exBtn">Load OTR26 finals pool</button>
+      <button class="btn ghost" type="button" id="clrBtn">Clear</button>
+    </form>
+    <p class="small muted" id="poolMsg"></p>
+    <div id="poolWarn"></div>
+    <div class="tablebox" style="max-height:420px"><table id="poolTbl"><thead><tr><th>Mods</th><th>Map</th><th class="n">★</th><th>Source</th><th class="n">TR avg</th><th class="n">Best TR</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card" style="display:grid;gap:.6rem">
+    <div class="tools"><h3>Expected score per player</h3><input id="pq" type="text" placeholder="Search player" aria-label="Search player in pool table"><span class="small muted">Top 40 by skill, or your search. Raw score with mod multiplier. FM is modelled as HD.</span></div>
+    <div class="tablebox" style="max-height:520px"><table id="ppool"><thead></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section aria-labelledby="rate-h">
+  <div class="sec-head"><h2 id="rate-h">Rate any player</h2>
+  <p class="ink2">Any osu! player, Turkish or not. Skill comes from their last 40 o!TR matches (ScoreV2, last 3 years) on top of a pp and accuracy estimate. Without matches it is the pp estimate alone. Rated players then appear on every formula page with their value, and can be used by name in its team checker.</p></div>
+  <div class="card" style="display:grid;gap:.6rem">
+    <form id="rateForm" class="tools" autocomplete="off">
+      <input id="rateU" type="text" placeholder="osu! username, ID or profile link" aria-label="osu! player" style="min-width:min(100%,260px)">
+      <button class="btn" type="submit" id="rateBtn">Rate player</button>
+    </form>
+    <p class="small muted" id="rateMsg"></p>
+    <div class="tablebox" style="max-height:340px"><table id="rated"><thead><tr><th>Player</th><th class="n">Global</th><th class="n">pp</th><th class="n">Skill</th><th>Source</th><th class="n">Exp. score</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section aria-labelledby="pp-h">
+  <div class="sec-head"><h2 id="pp-h">Who plays above or below their pp</h2>
+  <p class="ink2">The line is what pp alone predicts. Measured players above it score more on tournament maps than their pp suggests; players below it score less. Estimated players sit on the line by construction.</p></div>
+  <div class="card"><div class="legend"><span><i class="sw" style="background:var(--s1)"></i>Measured (has o!TR matches)</span><span><i class="sw" style="border:1.5px solid var(--pt-muted)"></i>Estimated from pp</span><span><i class="sw" style="background:var(--s2)"></i>Selected</span></div><div id="ppchart"></div></div>
+</section>
+
+<section aria-labelledby="map-h">
+  <div class="sec-head"><h2 id="map-h">What the same skill gap is worth on easy and hard maps</h2>
+  <p class="ink2">Expected share of max score (score ÷ 1,000,000 ÷ mod multiplier) by star rating, from the fitted map curves. Harder maps pull everyone down, and the starting level drops faster than the gap between players narrows.</p></div>
+  <div class="card"><div class="legend" id="mapLegend"></div><div id="mapchart"></div></div>
+</section>
+
+<section aria-labelledby="trust-h">
+  <div class="sec-head"><h2 id="trust-h">How much to trust this</h2></div>
+  <div class="grid2">
+    <div class="card prose" id="cvBox"></div>
+    <div class="card prose" id="h2hBox"></div>
+  </div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How the rating works</h2></div>
+  <div class="card prose">
+    <ol class="steps">
+      <li><b>One scale for every score.</b> Each ScoreV2 score becomes a share of max: <code>score ÷ (1,000,000 × mod multiplier)</code> (HD 1.06, HR 1.10, DT 1.20, FL 1.12, EZ 0.5). Games are decided by raw score sums, and a plain share predicted held-out games better than a logit transform did.</li>
+      <li><b>Every map gets its own curve.</b> For player <i>p</i> on map version <i>m</i> (beatmap + difficulty mods): <code>share = a<sub>m</sub> + b<sub>m</sub> · skill<sub>p</sub> + noise</code>. Here <code>a</code> is how high an average player scores on the map and <code>b</code> is how much skill separates scores there. A 650k on a brutal map can be worth more than a 900k on a farm map.</li>
+      <li><b>Few scores on a map? Lean on its star rating.</b> Most maps were played only a few times in these matches, so each map’s <code>a</code> and <code>b</code> start from what a typical map of that star rating looks like. The data moves them away from that only as far as the sample allows. How far a map can differ from its star rating is learned from the heavily played maps (empirical Bayes).</li>
+      <li><b>o!TR beatmap stats firm up the curves.</b> For each map, o!TR’s worldwide score samples, each tagged with the scorer’s o!TR rating, enter as extra low-weight observations. They shape the map’s curve but never set a Turkish player’s skill directly.</li>
+      <li><b>Opponents tie it together.</b> Every opponent is rated too, starting from their o!TR rating before each match. That links Turkish players who never met.</li>
+      <li><b>Current form.</b> Scores are weighted by a one-year half-life. Each player also has a shrunk linear trend, so “skill” means skill today, not a three-year average.</li>
+      <li><b>No data? Similar players.</b> Each Turkish player’s skill starts from what their pp and accuracy predict, a relation fitted on the measured players. With no o!TR matches, that prediction is the estimate, with a wide range.</li>
+      <li><b>Robustness.</b> Huber weights soften throws and disconnects. Ranges combine the posterior spread with 40 bootstrap refits that resample whole matches.</li>
+    </ol>
+    <p>How each value formula turns skill into a cap value is explained on its own page.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

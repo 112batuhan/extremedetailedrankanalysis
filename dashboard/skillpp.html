@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skill-pp formula · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="skillpp">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html" aria-current="page">Skill-pp <span class="rec">recommended</span></a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+  </div>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>Skill-pp formula</h1>
+  <p class="lede">Values each player by the pp their tournament scores play like. Expected score is a straight line in skill, and typical skill is a straight line in ln(pp), so equal value sums give equally strong teams on any pool, with no K to tune.</p>
+  <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)        never more than  cap − value(#150,000)</span>
+</header>
+
+<div class="bar" role="region" aria-label="Skill-pp formula settings">
+  <div class="wrap">
+    <div class="ctl"><label for="cap">Team cap</label><div class="row"><input id="cap" type="range" min="14000" max="26000" step="250" value="20000"><output id="capO"></output></div></div>
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <div class="ctl"><label for="ppFloor">Skill-pp floor</label><div class="row"><input id="ppFloor" type="checkbox" checked><span class="small ink2" style="white-space:nowrap">never below own pp</span></div></div>
+    <div class="ctl"><label for="bend">Edge bend c</label><div class="row"><input id="bend" type="range" min="-1.5" max="1.5" step="0.05" value="0"><output id="bendO"></output></div></div>
+    <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
+      <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
+      <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="ans-h">
+  <div class="sec-head"><h2 id="ans-h">How fair is the cap?</h2>
+  <p class="ink2">Each Turkish star registers with the strongest partner the cap allows and faces two equal players at the cap. 50% is perfectly fair. Partners and cap-level opponents are treated as typical players for their global rank.</p></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-labelledby="teams-h">
+  <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
+  <div class="grid2"><div class="card"><h3>Every star’s best team</h3><p class="small muted" style="margin:.3rem 0 .6rem">The strongest partner the cap allows, against two equal cap players.</p><div class="tablebox" style="max-height:380px"><table id="stars"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">Partner rank</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="card"><h3>Check a team</h3>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-300 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <div class="team">
+      <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
+      <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
+      <datalist id="plist"></datalist>
+    </div>
+    <div id="teamOut" style="margin-top:1rem"></div></div></div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
+  <p class="ink2">Skill-pp is the pp of a typical player with that skill; outside the Turkish top 300 it is the player’s own pp. A “pp floor” tag means the player scores below their pp and is counted at it; “ceiling” means the value is held at the cap limit. Players rated on the overview page are listed too.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How the skill-pp formula works</h2></div>
+  <div class="card prose">
+    <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)        never more than  cap − value(#150,000)
+
+skill-pp = the pp of a typical player with that skill
+         = their own pp for anyone outside the Turkish top 300
+floor    = with "never below own pp" on: skill-pp = max(skill-pp, own pp),
+           and players without o!TR matches use their own pp
+
+edge bend c (0 = the formula above):
+value = cap/2 + (7600 / c) · ((skill-pp ÷ pp_eq)^c − 1)
+pp_eq = 2720 · e^(cap / 15200)   (the equal cap team's pp: 10,139pp at cap 20,000)</span>
+    <p>Expected score is a straight line in skill on every map, and typical skill is a straight line in ln(pp). So a value linear in ln(pp) is linear in expected score, which is exactly what makes equal value sums equally strong teams. It needs no K and stays fair on easy and hard pools alike. For measured players, skill-pp replaces their real pp with the pp their tournament scores play like. Raikouhou plays like a 25,500pp player, and Shinkiro like 16,800pp instead of his 11,650pp. The ceiling is what lets the strongest player register at all. It only binds for players above about 23,700 skill-pp, which today is Raikouhou alone. At a 20,000 cap his team then still wins about 60% of maps, and no formula can do better: even with the weakest allowed partner, his skill exceeds two cap-level players. From a cap of about 20,750 he fits without the ceiling.</p>
+    <p><b>The pp floor</b> (on by default) means scores can only raise a player’s value, never lower it below their pp. 41 of the 91 measured players score below what their pp predicts, and they are counted at their pp. The cost is fairness for their teams: on the OTR26 finals pool at a 20,000 cap, their best legal teams win a median 46% of maps against two cap players, and the furthest-off are around 34–40%. The stars’ average drift goes from ±0.3% to ±1.4%. Turn the floor off to see the fully skill-based values.</p>
+    <p><b>The edge bend c</b> moves only the edges. The equal cap team is worth cap/2 for every c, and players near the cap level barely change. Below 0 it squeezes the extremes, so a star costs less and can take a stronger partner. Above 0 it stretches them, so a star needs a weaker partner. On a 6.28★ pool at a 20,000 cap, c = −0.5 moves Raikouhou’s partner from #150,000 to about #91,000, and his team goes from 56% to 67%. Any c other than 0 makes star-plus-weak-partner teams uneven (stronger below 0, weaker above), so c = 0 stays the fairest setting.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+"""Local dashboard server with a live map predictor.
+
+    python serve.py            -> http://localhost:8765
+
+Serves dashboard/ and one API route:
+    GET /api/map?id=<beatmap id or URL>&mods=<NM|HD|HR|DT|EZ|FL|HT|FM, combinable: HDHR>
+returns the map's expected-score curve (share = a + b * skill) and where it
+came from:
+    played  - played in the fetched o!TR matches: the map's own fitted curve
+    samples - on o!TR with worldwide scores for these mods: curve fitted to them
+    sr_only - not on o!TR (or no scores with these mods): typical curve for its
+              star rating only
+API keys come from .env locally or from environment variables when hosted
+(e.g. Railway) and never reach the browser. Live lookups run one at a time
+through the same rate-limited, cached clients as the fetch scripts (1 request
+per 1.5 s per API), with a per-visitor cap of LOOKUPS_PER_IP per 10 minutes.
+"""
+import json
+import math
+import os
+import re
+import sys
+import threading
+import time
+from collections import defaultdict, deque
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import analyze as A
+from api import OTR, Osu, ROOT
+
+PORT = int(os.environ.get("PORT", 8765))
+HOST = os.environ.get("HOST", "127.0.0.1")
+MOD_BITS = {"NF": 1, "EZ": 2, "HD": 8, "HR": 16, "DT": 64, "NC": 576, "HT": 256, "FL": 1024}
+LOOKUPS_PER_IP = int(os.environ.get("LOOKUPS_PER_IP", 40))  # per 10 minutes
+MAX_WAITING = 20  # live lookups queued at once before answering "busy"
+
+# The fitted model, exported by build.py / `python analyze.py --export`.
+SNAP = json.loads((ROOT / "model" / "model.json").read_text(encoding="utf-8"))
+F = {"cA": SNAP["cA"], "cB": SNAP["cB"], "tau": SNAP["tau"], "sigma": SNAP["sigma"]}
+g0, g1 = SNAP["g"]
+SIG2 = SNAP["sigma"] ** 2
+otr, osu = OTR(), Osu()
+api_lock = threading.Lock()   # one live lookup at a time keeps the throttles exact
+state_lock = threading.Lock()
+waiting = 0
+hits = defaultdict(deque)
+DM = json.loads((ROOT / "dashboard" / "data.json").read_text(encoding="utf-8"))["model"]
+MAX_MATCHES = int(os.environ.get("MAX_MATCHES", 40))  # most recent matches used per player
+print(f"model ready: {len(SNAP['maps'])} fitted map versions, sigma={SNAP['sigma']:.3f}", flush=True)
+
+
+def parse_id(s):
+    s = (s or "").strip()
+    m = re.search(r"#osu/(\d+)", s) or re.search(r"/(?:b|beatmaps)/(\d+)", s) or re.fullmatch(r"(\d+)", s)
+    return int(m.group(1)) if m else None
+
+
+def parse_mods(s):
+    s = (s or "NM").upper().replace("+", "")
+    freemod = s.startswith("FM") or s.startswith("TB")
+    if freemod:
+        s = "HD"  # freemod: modelled as HD, the most common pick
+    bits = 0
+    for i in range(0, len(s), 2):
+        bits |= MOD_BITS.get(s[i:i + 2], 0)
+    return bits, freemod
+
+
+def prior(sr):
+    cA, cB = F["cA"], F["cB"]
+    return cA[0] + cA[1] * sr + cA[2] * sr * sr, cB[0] + cB[1] * sr
+
+
+def fit_from_samples(sr, samples):
+    """2x2 Bayesian fit of (a, b) from o!TR worldwide samples, same as the model."""
+    a0, b0 = prior(sr)
+    ta, tb = F["tau"]["a"], F["tau"]["b"]
+    S0 = S1 = S2 = Y0 = Y1 = 0.0
+    for z, rating in samples:
+        th = g0 + g1 * rating
+        w = SNAP["stats_weight"] / (SIG2 + b0 * b0 * F["tau"]["O"])
+        S0 += w; S1 += w * th; S2 += w * th * th; Y0 += w * z; Y1 += w * th * z
+    A11, A12, A22 = S0 + 1 / ta, S1, S2 + 1 / tb
+    r1, r2 = Y0 + a0 / ta, Y1 + b0 / tb
+    det = A11 * A22 - A12 ** 2
+    return (A22 * r1 - A12 * r2) / det, (A11 * r2 - A12 * r1) / det
+
+
+def predict_map(bid, mods_s):
+    out = _predict_map(bid, mods_s)
+    if "sr" in out and out.get("status") != "played" and not 4.0 <= out["sr"] <= 9.0:
+        out["label"] += " Its star rating is outside the 4–9★ range the model was fitted on, so treat this as a rough guess."
+    return out
+
+
+def _predict_map(bid, mods_s):
+    mods, freemod = parse_mods(mods_s)
+    dm = A.diffmods(mods)
+    bm = osu.get(f"/beatmaps/{bid}")
+    if not bm:
+        return {"error": f"Beatmap {bid} was not found on osu!."}
+    if bm.get("mode") != "osu":
+        return {"error": f"Beatmap {bid} is a {bm.get('mode')} map; only osu! standard is modelled."}
+    attr = osu.post(f"/beatmaps/{bid}/attributes", {"mods": dm, "ruleset": "osu"}) or {}
+    sr = (attr.get("attributes") or {}).get("star_rating") or bm.get("difficulty_rating")
+    bs = bm.get("beatmapset") or {}
+    out = {"id": bid, "mods": mods_s.upper(), "freemod": freemod, "mult": A.mult(mods), "sr": round(sr, 2),
+           "title": f"{bs.get('artist', '?')} - {bs.get('title', '?')} [{bm.get('version', '?')}]",
+           "len": bm.get("hit_length"), "bpm": bm.get("bpm")}
+    fitted = SNAP["maps"].get(f"{bid}:{dm}")
+    if fitted:
+        a, b, n = fitted
+        out.update(status="played", a=a, b=b, n=n,
+                   label=f"Played in the fetched o!TR matches ({n} scores): the map's own curve.")
+        return out
+    st = otr.get(f"/beatmaps/{bid}/stats", {"keyType": "osu"})
+    if not st:
+        a, b = prior(sr)
+        out.update(status="sr_only", a=a, b=b, n=0,
+                   label="Not on o!TR: estimated from star rating only.")
+        return out
+    samples = []
+    for p in ((st.get("scoreSample") or {}).get("points")) or []:
+        if A.diffmods(p["mods"]) != dm or p.get("rating") is None:
+            continue
+        share = p["score"] / (1e6 * A.mult(p["mods"]))
+        if share >= 0.01:
+            samples.append((min(share, 1.05), p["rating"]))
+    if not samples:
+        a, b = prior(sr)
+        out.update(status="sr_only", a=a, b=b, n=0,
+                   label="On o!TR but with no scores using these mods: estimated from star rating only.")
+        return out
+    a, b = fit_from_samples(sr, samples)
+    out.update(status="samples", a=a, b=b, n=len(samples),
+               label=f"Not in the fetched matches; fitted to {len(samples)} o!TR worldwide scores with these mods.")
+    return out
+
+
+def rate_player(ref):
+    """Skill for any osu! player: pp/accuracy prior, updated with their o!TR
+    ScoreV2 scores (map curves held fixed). Same scale as the dashboard."""
+    ref = ref.strip().lstrip("@")
+    m = re.search(r"/users/(\d+)", ref)
+    key = (m.group(1), "id") if m else ((ref, "id") if ref.isdigit() else (ref, "username"))
+    u = osu.get(f"/users/{key[0]}/osu", {"key": key[1]})
+    if not u:
+        return {"error": f"No osu! player called {ref}."}
+    st = u.get("statistics") or {}
+    pp, acc = st.get("pp") or 0, st.get("hit_accuracy") or 0
+    if pp < 100:
+        return {"error": f"{u['username']} has no osu! standard pp to work from."}
+    cT = DM["cT"]
+    prior_th = cT[0] + cT[1] * math.log(pp) + cT[2] * acc
+    tau2 = DM["tauT"] ** 2
+    out = {"u": u["username"], "id": u["id"], "country": u.get("country_code"), "pp": round(pp, 1), "acc": round(acc, 2),
+           "gr": st.get("global_rank"), "prior": round(prior_th, 3)}
+    warn = [] if 7000 <= pp <= 21000 else [f"{pp:,.0f}pp is outside the 7,000–20,000pp range the pp formula was fitted on, so the pp-based part is extrapolated."]
+    date_min = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 3 * 365.25 * 86400))
+    prof = otr.get(f"/players/{u['id']}", {"keyType": "osu"})
+    sw = sb = 0.0; n = n_curve = 0; mids = []
+    if prof:
+        pst = otr.get(f"/players/{u['id']}/stats", {"keyType": "osu", "ruleset": 0, "dateMin": date_min}) or {}
+        adj = ((pst.get("rating") or {}).get("adjustments")) or []
+        adj = sorted([a for a in adj if a.get("matchId")], key=lambda a: a["timestamp"])[-MAX_MATCHES:]
+        mids = [a["matchId"] for a in adj]
+        for mid in mids:
+            mt = otr.get(f"/matches/{mid}")
+            if not mt:
+                continue
+            for g in mt["games"]:
+                if g["ruleset"] != 0 or g["scoringType"] != 3 or g.get("verificationStatus") not in (2, 4):
+                    continue
+                bm = g.get("beatmap") or {}
+                for sc in g.get("scores", []):
+                    if sc["playerId"] != prof["id"] or sc.get("verificationStatus") not in (2, 4):
+                        continue
+                    mods = sc["mods"] | (g["mods"] or 0)
+                    share = sc["score"] / (1e6 * A.mult(mods))
+                    if share < 0.01:
+                        continue
+                    dm = A.diffmods(mods)
+                    fitted = SNAP["maps"].get(f"{bm.get('osuId')}:{dm}")
+                    if fitted:
+                        a, b = fitted[0], fitted[1]; n_curve += 1
+                    else:
+                        a, b = prior(A.sr_guess(bm.get("sr") or 6, dm))
+                    w = A.age_w(g.get("startTime") or mt["startTime"]) / SIG2
+                    r = min(share, 1.05) - a
+                    # Huber-style damping of throws, as in the main model
+                    k = 1.5 * math.sqrt(SIG2)
+                    if abs(r - b * prior_th) > k:
+                        w *= k / abs(r - b * prior_th)
+                    sw += w * b * b; sb += w * b * r; n += 1
+    th = (sb + prior_th / tau2) / (sw + 1 / tau2)
+    sd = 1 / math.sqrt(sw + 1 / tau2)
+    out.update(th=round(th, 3), sd=round(sd, 3), n=n, m=len(mids), n_curve=n_curve, on_otr=bool(prof),
+               measured=n > 0, warn=warn,
+               source=("measured" if n else ("on o!TR, no ScoreV2 matches in 3 years" if prof else "not on o!TR")))
+    if n:
+        out["label"] = (f"Measured from {n} ScoreV2 scores in {len(mids)} o!TR matches (last 3 years"
+                        f"{', most recent ' + str(MAX_MATCHES) if len(mids) >= MAX_MATCHES else ''}), "
+                        f"starting from the pp estimate {prior_th:.2f}. {n - n_curve} scores were on maps outside the fitted set and used the star-rating curve.")
+    else:
+        out["label"] = ("Not on o!TR" if not prof else "No o!TR ScoreV2 matches in the last 3 years") +                        ": estimated from pp and accuracy only, like similar players."
+    return out
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=str(ROOT / "dashboard"), **k)
+
+    def log_message(self, fmt, *args):
+        # args[0] is the request line for normal logs but an HTTPStatus for
+        # send_error(); never let logging crash the request (that drops the
+        # connection and the browser shows a network error)
+        try:
+            msg = fmt % args
+        except Exception:
+            msg = fmt
+        if "/api/" in msg or fmt.startswith("code"):
+            sys.stderr.write("  " + msg + "\n")
+
+    def end_headers(self):
+        # always revalidate, so a redeploy is picked up immediately
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/api/health":
+            return self._json({"ok": True})
+        if u.path == "/api/example":
+            lines = (ROOT / "pools" / "otr26_finals.txt").read_text(encoding="utf-8").splitlines()
+            pool = []
+            for ln in lines:
+                ln = ln.split("#")[0].strip()
+                if ln:
+                    slot, ref = ln.split()[:2]
+                    pool.append({"slot": slot, "mods": re.sub(r"\d+$", "", slot), "id": parse_id(ref)})
+            return self._json(pool)
+        if u.path in ("/api/map", "/api/player"):
+            q = parse_qs(u.query)
+            if u.path == "/api/map":
+                bid = parse_id((q.get("id") or [""])[0])
+                if not bid:
+                    return self._json({"error": "Paste a beatmap ID or a beatmap link (…#osu/1234567)."}, 400)
+                job = lambda: predict_map(bid, (q.get("mods") or ["NM"])[0])
+            else:
+                who = (q.get("u") or [""])[0].strip()
+                if not who or len(who) > 80:
+                    return self._json({"error": "Type an osu! username, user ID or profile link."}, 400)
+                job = lambda: rate_player(who)
+            ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+            global waiting
+            with state_lock:
+                h, now = hits[ip], time.time()
+                while h and now - h[0] > 600:
+                    h.popleft()
+                if len(h) >= LOOKUPS_PER_IP:
+                    return self._json({"error": "Too many lookups from you in 10 minutes. Try again shortly."}, 429)
+                if waiting >= MAX_WAITING:
+                    return self._json({"error": "The server is busy. Try again in a minute."}, 503)
+                h.append(now); waiting += 1
+            try:
+                with api_lock:
+                    return self._json(job())
+            except Exception as e:  # keep the page usable
+                return self._json({"error": f"Lookup failed: {e}"}, 500)
+            finally:
+                with state_lock:
+                    waiting -= 1
+        return super().do_GET()
+
+
+if __name__ == "__main__":
+    print(f"open http://localhost:{PORT}", flush=True)
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
