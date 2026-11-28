@@ -57,7 +57,7 @@
   <div class="grid2"><div class="card"><h3>Fairness by K</h3><p class="small muted" style="margin:.3rem 0 .4rem">How far the stars’ best teams drift from 50% at each K, on average over the top 20 measured stars. Lower is fairer.</p><div class="legend"><span><i class="sw" style="background:var(--s1)"></i>Hybrid formula</span><span><i class="sw" style="background:var(--pt-muted)"></i>Rank formula, for reference</span></div><div id="kchart"></div><p class="small muted" id="kNote"></p></div>
   <div class="card"><h3>Every star’s best team</h3><p class="small muted" style="margin:.3rem 0 .6rem">The strongest partner the cap allows, against two equal cap players.</p><div class="tablebox" style="max-height:380px"><table id="stars"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">Partner rank</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div></div>
   <div class="card"><h3>Check a team</h3>
-    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-300 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-1000 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
     <div class="team">
       <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
       <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
@@ -87,7 +87,7 @@
     <span class="formula">Rank    value = 26911 − 1890·ln(rank + K) − 1890·K/(rank + K)
 Hybrid  value = Rank value + λ · β · (E[share | measured skill] − E[share | typical skill for rank])
 β       = slope of the straight-line fit of the rank formula to typical skill, at this K</span>
-    <p>The hybrid keeps the rank formula for everyone, including partners outside the top 300, and adds a <b>form bonus</b> for the measured players. The bonus is their measured advantage over a typical player of the same rank, already shrunk by how much data they have. β turns that expected-score gap into value units on the rank formula’s own scale. With λ = 1 the bonus is the model’s full estimate; λ = 0 is the plain rank formula. The bonus can be negative for players who score below their rank.</p>
+    <p>The hybrid keeps the rank formula for everyone, including partners outside the top 1000, and adds a <b>form bonus</b> for the measured players. The bonus is their measured advantage over a typical player of the same rank, already shrunk by how much data they have. β turns that expected-score gap into value units on the rank formula’s own scale. With λ = 1 the bonus is the model’s full estimate; λ = 0 is the plain rank formula. The bonus can be negative for players who score below their rank.</p>
   </div>
 </section>
 </main>

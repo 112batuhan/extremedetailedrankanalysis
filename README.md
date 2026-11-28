@@ -1,6 +1,6 @@
 # Turkish osu! skill analysis
 
-Difficulty-aware skill ratings for the osu! top-300 Turkish players, built from
+Difficulty-aware skill ratings for the osu! top-1000 Turkish players, built from
 their o!TR tournament scores (ScoreV2, last 3 years), for balancing a 2v2
 capped tournament.
 
@@ -9,7 +9,7 @@ capped tournament.
 | script | what it does |
 |---|---|
 | `api.py` | rate-limited, disk-cached o!TR + osu! clients (1 request / 1.5 s each; o!TR key limit is 60/min) |
-| `fetch_players.py` | osu! API: top 300 of the TR performance ranking -> `data/players.json` |
+| `fetch_players.py` | osu! API: top 1000 (`TOP_N`) of the TR performance ranking -> `data/players.json` |
 | `fetch_otr.py` | o!TR: player profile -> `/players/{id}/stats` (its `rating.adjustments` list every rated match with its matchId, last 3 y) -> match details -> tournament pools (SR per mod) |
 | `fetch_extra.py` | o!TR beatmap stats for every played map, osu! API fallback for matches o!TR has no scores for |
 | `analyze.py` | the skill model (below) |
@@ -36,7 +36,7 @@ For player *p* on map version *m* (beatmap + difficulty mods: HR, DT, EZ, HT, FL
 
     share = a_m + b_m · θ_p(t) + noise,     θ_p(t) = θ_p + δ_p · t
 
-* `θ_p`: the player's skill **now** (mean 0, sd 1 over the TR top 300).
+* `θ_p`: the player's skill **now** (mean 0, sd 1 over the TR top 300, `ANCHOR_N` in analyze.py, kept fixed when more players are added).
 * `δ_p`: a per-player yearly trend (shrunk towards 0), so old matches are read
   as "the player was weaker/stronger then" instead of dragging today's estimate.
 * `a_m`: map easiness, i.e. what an average player scores there.
@@ -80,7 +80,7 @@ together. Turkish players' o!TR ratings are **not** used. Their skill comes from
 their scores plus the pp prior.
 
 ### 6. Player priors and players with no data
-Each TR player's θ has a prior `Normal(c0 + c1·ln(pp) + c2·acc, τT²)`, fitted
+Each TR player's θ has a prior `Normal(c0 + c1·pp/1000 + c2·acc, τT²)` (straight in pp; `PRIOR_SHAPE` in analyze.py), fitted
 on the players who do have plenty of match data. A player with 5 maps is
 pulled strongly toward what their pp predicts. A player with 400 maps is
 almost entirely data-driven. A player with **no o!TR record** gets exactly that
@@ -125,46 +125,49 @@ carry over between pages (browser storage).
 
 **Recommended: Skill-pp** (`formula_lab.py` derives and tests it)
 
-    value = 7600 · ln(skill_pp / 2720),   capped at  cap − value(#150,000)
-    skill_pp = pp of a typical player with that skill (exp((skill − c0 − c2·acc) / c1));
-               outside the TR top 300 it is the player's own pp
+    value = 0.75 · skill_pp + 2400,   capped at  cap − value(#150,000)
+    skill_pp = pp of a typical player with that skill (1000 · (skill − c0 − c2·acc) / c1);
+               outside the TR top 1000 it is the player's own pp
 
-Expected score is linear in skill on every map, and typical skill is linear in
-ln(pp), so this value is linear in expected score: equal value sums give equal
-expected team scores on any pool, with no K to tune. On the OTR26 finals pool,
-with the cap meaning held at two #7,083 players:
+Expected score is linear in skill on every map, and across the TR top 1000
+typical skill is linear in pp (the model's pp prior, see section 6), so this
+value is linear in expected score: equal value sums give equal expected team
+scores on any pool, with no K to tune. The constants keep a 20,000 cap at two
+~10,100pp (~#7,500) players. (Until the analysis covered the top 1000, the prior
+was linear in ln(pp) and the formula was `7600 · ln(skill_pp / 2720)`; with
+4.8k–20k pp the straight-in-pp prior predicts held-out players clearly better,
+weighted RMSE 0.74 vs 0.83.)
+
+On the OTR26 finals pool at cap 20,000:
 
 | formula | Raiko's best team | other top-20 stars | all measured TR pairs |
 |---|---|---|---|
-| rank formula, best K (100) | 59% | ±6.1% (worst ±17%) | ±6.9% |
-| rank formula fed skill-equivalent rank (K=200) | 63% | ±3.1% | ±1.1% |
-| **Skill-pp (straight line in expected score)** | **59%** | **±0%** | **±0.2%** |
+| rank formula, best K (50) | 73% | ±5.8% (worst ±19%) | ±6.7% |
+| rank formula fed skill-equivalent rank (K=0) | 73% | ±0.6% (worst ±4%) | ±0.4% |
+| **Skill-pp (straight line in expected score)** | **74%** | ceiling-bound stars only | **±0%** |
 
-The ceiling only binds above ~23,700 skill-pp (today Raikouhou alone: 25,554
-skill-pp, value 17,025 → 16,270 at cap 20,000). At a 20,000 cap his team wins
-~56–60% of maps depending on the pool, and **no formula can do better**: even with
-a #150,000 partner his skill exceeds two cap-level players. He fits uncapped from
-a cap of ~20,750 (51% at 22,000). Alternative lever: multiply his match scores by
-~0.89–0.94 (pool-dependent; the dashboard shows the exact value).
+The ceiling binds above ~15,800 skill-pp at cap 20,000: today Raikouhou (22,460
+skill-pp), kr__, spray-, Shinkiro and LyeRR. Even with a #150,000 partner
+(4,481pp) their skill exceeds two cap-level players, so **no formula can even
+out their teams**: Raikouhou's wins ~74–78% of maps depending on the pool, the
+other four 51–56%. Raikouhou fits uncapped from a cap of ~25,000. Alternative
+lever: multiply his match scores by ~0.70–0.74 (pool-dependent; the dashboard
+shows the exact value). How strong a #150,000 partner is comes from the pp
+prior extrapolated just below the data (#1000 is 4,866pp), and the measured
+low-pp players are tournament regulars, so weak partners may be rated a little
+too strong; that would make these star teams look stronger than they are.
 
 **pp floor** (dashboard switch, on by default): `skill_pp = max(skill_pp, own pp)`
 for measured players, and own pp for players without o!TR matches. Scores can
-then only raise a value, never lower it. 41 of 91 measured players are floored.
-Their best legal teams win a median 46% of maps (furthest-off ~34–40%) against
-two cap players on the OTR26 finals pool at cap 20,000; star drift goes ±0.3% → ±1.4%.
+then only raise a value, never lower it. 80 of 156 measured players are floored.
+On a 5.92★ pool at cap 20,000 the stars' drift goes ±2.3% (off) → ±3.0% (on).
 
-**Edge bend c** (dashboard slider, default 0):
-`value = cap/2 + (7600/c)·((skill_pp/pp_eq)^c − 1)`, `pp_eq = 2720·e^(cap/15200)`.
-c = 0 is the log formula. The equal cap team stays at cap/2 for every c, so
-only the edges move. c < 0 lets stars take stronger partners, c > 0 forces
-weaker ones. Cap 20,000, 6.28★ pool:
-
-| c | Raiko's partner | Raiko's team | kr__'s team | star drift |
-|---|---|---|---|---|
-| −1 | #55,900 | 75% | 61% | ±5.5% |
-| −0.5 | #90,700 | 67% | 56% | ±3.6% |
-| 0 | #150,000 (limit) | 56% | 50% | ±1.4% |
-| +0.5 | #150,000 (limit) | 56% | 38% | ±5.6% |
+**Edge bend c** (dashboard slider, default 0), with e = 1 + c:
+`value = cap/2 + (0.75·pp_eq/e)·((skill_pp/pp_eq)^e − 1)`, `pp_eq = (cap/2 − 2400)/0.75`.
+c = 0 is the straight formula and c = −1 the old ln form. The equal cap team
+stays at cap/2 for every c, so only the edges move. c < 0 lets stars take
+stronger partners, c > 0 forces weaker ones. Stars' drift on a 5.92★ pool at
+cap 20,000: ±3.0% at c = 0, ±4.7% at c = −0.5, ±6.5% at c = −1.
 
 Other formulas:
 
@@ -173,7 +176,7 @@ Other formulas:
   typical skill at this K, applied to the measured skill.
 * **Hybrid**: `Rank value + λ·β·(E[share | measured skill] − E[share | typical for rank])`.
   The bonus is given only to players with o!TR matches. Everyone else, including
-  partners outside the top 300, keeps the plain rank value.
+  partners outside the top 1000, keeps the plain rank value.
 
 A 2v2 ScoreV2 map is won by the higher *sum* of scores, so a cap is fair when
 value is a straight line in expected score. The dashboard measures each

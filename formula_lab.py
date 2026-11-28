@@ -29,9 +29,11 @@ def mapwin(A, B):
     mA = sum(np.clip(PA + PB * t, 0.005, 1.02) for t in A); mB = sum(np.clip(PA + PB * t, 0.005, 1.02) for t in B)
     return float(np.mean(norm.cdf((mA - mB) / (math.sqrt(len(A) + len(B)) * SIG))))
 ppAt = lambda r: max(800.0, M["pp_rank"][0] + M["pp_rank"][1] * math.log(r))
-thTyp = lambda r: M["cT"][0] + M["cT"][1] * math.log(ppAt(r)) + M["cT"][2] * M["acc_mean"]
+_px = (lambda pp: pp / 1000) if M.get("prior_form") == "pp" else math.log
+_ipx = (lambda x: max(100.0, x * 1000)) if M.get("prior_form") == "pp" else math.exp
+thTyp = lambda r: M["cT"][0] + M["cT"][1] * _px(ppAt(r)) + M["cT"][2] * M["acc_mean"]
 def skill_rank(th):  # rank of a typical player with this skill (inverse of thTyp)
-    pp = math.exp((th - M["cT"][0] - M["cT"][2] * M["acc_mean"]) / M["cT"][1])
+    pp = _ipx((th - M["cT"][0] - M["cT"][2] * M["acc_mean"]) / M["cT"][1])
     return math.exp((pp - M["pp_rank"][0]) / M["pp_rank"][1])
 def vrank(r, K, A=26911, B=1890):
     return A - B * math.log(r + K) - B * K / (r + K)
@@ -119,7 +121,7 @@ for kind in ("rank", "skillrank", "linear"):
 
 # ---- 3) closed form: value = A + B ln(skill_pp), capped at cap - value(#LIMIT)
 acc_m = M["acc_mean"]
-skill_pp = lambda th: math.exp((th - M["cT"][0] - M["cT"][2] * acc_m) / M["cT"][1])
+skill_pp = lambda th: _ipx((th - M["cT"][0] - M["cT"][2] * acc_m) / M["cT"][1])
 rs = np.exp(np.linspace(math.log(50), math.log(LIMIT), 200))
 Bf, Af = np.polyfit([math.log(ppAt(r)) for r in rs], [vrank(r, 300) for r in rs], 1)
 A_, B_ = round(Af, -1), round(Bf, -1)
@@ -142,7 +144,7 @@ def fair_on(level):
         for j in range(i + 1, len(meas)):
             s = val_pp(skill_pp(meas[i]["th"])) + val_pp(skill_pp(meas[j]["th"]))
             pp_eq = math.exp((s / 2 - A_) / B_)
-            th_eq = M["cT"][0] + M["cT"][1] * math.log(pp_eq) + M["cT"][2] * acc_m
+            th_eq = M["cT"][0] + M["cT"][1] * _px(pp_eq) + M["cT"][2] * acc_m
             devs.append(abs(mapwin([meas[i]["th"], meas[j]["th"]], [th_eq, th_eq]) - .5))
     PA, PB = keep
     return np.mean(devs), np.max(devs)
@@ -151,10 +153,12 @@ for lv in (5.5, 6.3, 7.0, 7.5):
 
 
 # ---- 4) clean constants, the cap that fits Raiko uncapped, and the handicap option
-A2, B2 = 7600, 2720   # value = 7600 * ln(skill_pp / 2720)
-V = lambda pp: A2 * math.log(pp / B2)
-inv = lambda v: B2 * math.exp(v / A2)                       # value -> pp
-th_of_pp = lambda pp: M["cT"][0] + M["cT"][1] * math.log(pp) + M["cT"][2] * acc_m
+# value = 0.75 * skill_pp + 2400: straight in pp because the pp prior is straight in pp
+# (the older 7600 * ln(skill_pp / 2720) matched the earlier ln(pp) prior)
+A2, B2 = 0.75, 2400
+V = lambda pp: A2 * pp + B2
+inv = lambda v: (v - B2) / A2                               # value -> pp
+th_of_pp = lambda pp: M["cT"][0] + M["cT"][1] * _px(pp) + M["cT"][2] * acc_m
 pp_rank = lambda pp: math.exp((pp - M["pp_rank"][0]) / M["pp_rank"][1])
 rk = meas[0]; vr = V(skill_pp(rk["th"])); vfloor = V(ppAt(LIMIT))
 print(f"\nclean: Raiko {vr:,.0f}; partner floor #150,000 {vfloor:,.0f}; fits uncapped from cap {vr + vfloor:,.0f}")

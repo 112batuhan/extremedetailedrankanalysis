@@ -22,7 +22,7 @@
 </div></nav>
 
 <header class="wrap hero">
-  <h1>Who is actually strong? Turkey’s top 300, rated by what they score on real tournament maps</h1>
+  <h1>Who is actually strong? Turkey’s top 1000, rated by what they score on real tournament maps</h1>
   <p class="lede">Every rating below comes from individual ScoreV2 scores in o!TR-verified matches from the last three years, adjusted for how hard each map actually played. Players without recent matches are estimated from players with similar pp.</p>
   <div class="facts" id="facts"></div>
 </header>
@@ -47,7 +47,7 @@
   <div class="flist">
     <a href="skillpp.html"><h3>Skill-pp <span class="rec">recommended</span></h3>
       <p class="small ink2">Value from the pp a player’s tournament scores play like. Linear in expected score, so no K to tune. Settings: cap, pp floor, edge bend.</p><span class="go">Open →</span>
-      <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)</span></a>
+      <span class="formula">value = 0.75 · skill-pp + 2400</span></a>
     <a href="rank.html"><h3>Rank</h3>
       <p class="small ink2">The existing formula, from global rank alone. Settings: cap, K.</p><span class="go">Open →</span>
       <span class="formula">value = 26911 − 1890·ln(rank + K) − 1890·K/(rank + K)</span></a>
@@ -61,8 +61,8 @@
 </section>
 
 <section aria-labelledby="tbl-h">
-  <div class="sec-head"><h2 id="tbl-h">All 300 players</h2>
-  <p class="ink2">Skill is on a scale where the TR top 300 average 0 with a spread of 1. The bar shows the estimate and its 90% range. Click a row to see that player’s scores against the model.</p></div>
+  <div class="sec-head"><h2 id="tbl-h">All 1000 players</h2>
+  <p class="ink2">Skill is on a scale where the TR top 300 average 0 with a spread of 1 (kept fixed as the set grows, so ranks 301–1000 mostly sit below 0). The bar shows the estimate and its 90% range. Click a row to see that player’s scores against the model.</p></div>
   <div class="tools">
     <input id="q" type="text" placeholder="Search player" aria-label="Search player">
     <div class="seg" id="src" role="group" aria-label="Filter by data source">

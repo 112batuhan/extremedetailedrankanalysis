@@ -1,4 +1,4 @@
-"""Steps 2-3: o!TR match history for the top-300 TR players, last 3 years,
+"""Steps 2-3: o!TR match history for the top-N TR players, last 3 years,
 osu! standard. Cached + resumable.
 
   A. /players/{osu}?keyType=osu            -> o!TR id (404 = not on o!TR)
@@ -37,7 +37,7 @@ for i, p in enumerate(players):
     p["otr_matches_3y"] = len(mids)
     match_ids += mids
     if i % 25 == 0:
-        log(f"A/B {i}/300 calls={otr.calls}")
+        log(f"A/B {i}/{len(players)} calls={otr.calls}")
 match_ids = sorted(set(match_ids))
 (DATA / "players.json").write_text(json.dumps(players, indent=1), encoding="utf-8")
 (DATA / "match_ids.json").write_text(json.dumps(match_ids), encoding="utf-8")

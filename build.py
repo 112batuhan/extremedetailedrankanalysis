@@ -48,7 +48,7 @@ for o in obs:
 rows = []
 for p in players:
     oid = p.get("otr_id")
-    prior = float(cT[0] + cT[1] * math.log(p["pp"]) + cT[2] * p["accuracy"])
+    prior = float(cT[0] + cT[1] * A.prior_x(p["pp"], F["prior_shape"]) + cT[2] * p["accuracy"])
     d = per.get(oid)
     if d and oid in pidx:
         i = pidx[oid]
@@ -102,7 +102,8 @@ out = {
                "measured": sum(1 for x in rows if x["n"] > 0), "on_otr": sum(x["otr"] for x in rows),
                "opponents": len(F["pids"]) - len(tgt)},
     "model": {"cA": cA.tolist(), "cB": cB.tolist(), "sigma": F["sigma"], "cT": cT.tolist(),
-              "tauT": math.sqrt(F["tau"]["T"]), "acc_mean": acc_mean, "pp_rank": ppc.tolist()},
+              "tauT": math.sqrt(F["tau"]["T"]), "acc_mean": acc_mean, "prior_form": F["prior_shape"],
+              "pp_range": [float(pp.min()), float(pp.max())], "pp_rank": ppc.tolist()},
     "pool": {"median": float(np.median(srs_recent)), "p25": float(np.percentile(srs_recent, 25)),
              "p75": float(np.percentile(srs_recent, 75))},
     "cv": cv,

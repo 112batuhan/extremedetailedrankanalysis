@@ -6,11 +6,11 @@ Every ScoreV2 score becomes a share of max: score / (1,000,000 * mod multiplier)
 For score i by player p on map-version m (beatmap + difficulty mods) at time t
 (years, negative = past):
     share_i = a_m + b_m * (theta_p + delta_p * t) + e_i     (Huber-robust)
-  theta_p  skill now (mean 0 / sd 1 over the TR top 300); delta_p yearly trend
+  theta_p  skill now (mean 0 / sd 1 over the TR top ANCHOR_N=300); delta_p yearly trend
   a_m, b_m map easiness and discrimination
 Shrinkage (empirical Bayes, EM):
   a_m ~ N(A0 + A1*SR + A2*SR^2, tau_a^2)    b_m ~ N(B0 + B1*SR, tau_b^2)
-  theta_p (TR)        ~ N(c0 + c1*ln pp + c2*acc, tau_T^2)   -> also the estimate
+  theta_p (TR)        ~ N(c0 + c1*pp/1000 + c2*acc, tau_T^2) -> also the estimate
                          for players without o!TR data
   theta_q (opponents) ~ N(g0 + g1*rating, tau_O^2), and their skill follows
                          g1 * (o!TR rating before each match - first rating)
@@ -34,6 +34,19 @@ DIFF_BITS = 2 | 16 | 64 | 256 | 1024  # EZ HR DT HT FL
 MULT = {1: 1.0, 2: 0.5, 8: 1.06, 16: 1.10, 64: 1.20, 512: 1.20, 256: 0.3, 1024: 1.12, 4096: 0.9}
 STATS_WEIGHT = 0.35   # weight of an anonymous worldwide o!TR sample vs one of our scores
 STATS_MAX = 150       # at most this many worldwide samples per map
+# The skill scale is pinned to the TR top 300 (mean 0, sd 1) however many players
+# are analysed, so numbers stay comparable when the player set grows.
+ANCHOR_N = 300
+# Shape of the pp prior. "pp" = straight in pp; "log" = straight in ln pp (the
+# original). With the top 1000 (4.8k-20k pp) "pp" predicts held-out players'
+# skill clearly better (weighted RMSE 0.74 vs 0.83) and, unlike a quadratic in
+# ln pp, keeps falling below the data, so rank extrapolation stays monotone.
+PRIOR_SHAPE = "pp"
+
+
+def prior_x(pp, shape=PRIOR_SHAPE):
+    """The pp term of the TR prior: theta ~ c0 + c1 * prior_x(pp) + c2 * acc."""
+    return pp / 1000 if shape == "pp" else math.log(pp)
 
 
 def mult(mods):
@@ -178,7 +191,7 @@ def wls(X, y, w, ridge=1e-6):
     return np.linalg.solve(A, X.T @ (w * y))
 
 
-def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, verbose=False, trend=True, opp_rating="earliest", tr_rating_prior=False, tv_rating="opponents", link="linear", robust=True):
+def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, verbose=False, trend=True, opp_rating="earliest", tr_rating_prior=False, tv_rating="opponents", link="linear", robust=True, prior_shape=PRIOR_SHAPE):
     pids = sorted({o[0] for o in obs} | set(tgt))
     pidx = {p: i for i, p in enumerate(pids)}
     keys = list(mapinfo)
@@ -205,6 +218,7 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
     XB = np.c_[np.ones(M), SR]
 
     is_t = np.array([p in tgt for p in pids])
+    is_anc = np.array([p in tgt and tgt[p].get("country_rank", 0) <= ANCHOR_N for p in pids])
     logpp = np.array([math.log(tgt[p]["pp"]) if p in tgt else 0 for p in pids])
     acc = np.array([tgt[p]["accuracy"] if p in tgt else 0 for p in pids])
     # latest o!TR rating for every player we saw in matches
@@ -230,7 +244,7 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
     theta = np.zeros(P)
     delta = np.zeros(P)
     tau_d2 = 0.05
-    theta[is_t] = (logpp[is_t] - logpp[is_t].mean()) / (logpp[is_t].std() + 1e-9)
+    theta[is_t] = (logpp[is_t] - logpp[is_anc].mean()) / (logpp[is_anc].std() + 1e-9)
     theta[~is_t] = (rating_f[~is_t] - rmean) / 300
     a = np.zeros(M); b = np.ones(M) * 0.8
     sigma2 = 1.0
@@ -239,7 +253,7 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
     if tr_rating_prior:
         FT = np.c_[np.ones(P), logpp, acc, rating_f / 1000]
     else:
-        FT = np.c_[np.ones(P), logpp, acc]
+        FT = np.c_[np.ones(P), [prior_x(tgt[p]["pp"], prior_shape) if p in tgt else 0 for p in pids], acc]
     cT = np.zeros(FT.shape[1])
     huber = np.ones(len(obs))
     for it in range(iters):
@@ -285,8 +299,8 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
             Pr = np.bincount(op, w * bb * rr, P)
             theta = (Pr + prior_mu / prior_v) / (Pw + 1 / prior_v)
             theta_sd = 1 / np.sqrt(Pw + 1 / prior_v)
-        # --- identify the scale: TR top 300 mean 0, sd 1
-        m0, s0 = theta[is_t].mean(), theta[is_t].std()
+        # --- identify the scale: TR top ANCHOR_N mean 0, sd 1
+        m0, s0 = theta[is_anc].mean(), theta[is_anc].std()
         theta = (theta - m0) / s0; theta_sd = theta_sd / s0; delta = delta / s0
         a = a + b * m0; b = b * s0
         g0 = (g0 - m0) / s0; g1 = g1 / s0
@@ -325,7 +339,7 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
                   f"tau_T={math.sqrt(tau_T2):.3f} tau_d={math.sqrt(tau_d2):.3f} tau_O={math.sqrt(tau_O2):.3f} cA={np.round(cA,3)} cB={np.round(cB,3)}")
     return dict(pids=pids, pidx=pidx, keys=keys, theta=theta, theta_sd=theta_sd, delta=delta, tau_d=math.sqrt(tau_d2), a=a, b=b,
                 sigma=math.sqrt(sigma2), cA=cA, cB=cB, cT=cT, g=(g0, g1), tau=dict(a=tau_a2, b=tau_b2, T=tau_T2, O=tau_O2),
-                info_p=Pw, info_m=S0, tv_rating=tv_rating, link=link, prior_mu=prior_mu, is_t=is_t, rating=rating, res=res, op=op, om=om)
+                info_p=Pw, info_m=S0, prior_shape=prior_shape, tv_rating=tv_rating, link=link, prior_mu=prior_mu, is_t=is_t, rating=rating, res=res, op=op, om=om)
 
 
 def export_snapshot(F, mapinfo, obs, path=None):

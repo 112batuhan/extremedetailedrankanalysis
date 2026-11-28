@@ -152,11 +152,13 @@ def rate_player(ref):
     if pp < 100:
         return {"error": f"{u['username']} has no osu! standard pp to work from."}
     cT = DM["cT"]
-    prior_th = cT[0] + cT[1] * math.log(pp) + cT[2] * acc
+    px = pp / 1000 if DM.get("prior_form") == "pp" else math.log(pp)
+    prior_th = cT[0] + cT[1] * px + cT[2] * acc
     tau2 = DM["tauT"] ** 2
     out = {"u": u["username"], "id": u["id"], "country": u.get("country_code"), "pp": round(pp, 1), "acc": round(acc, 2),
            "gr": st.get("global_rank"), "prior": round(prior_th, 3)}
-    warn = [] if 7000 <= pp <= 21000 else [f"{pp:,.0f}pp is outside the 7,000–20,000pp range the pp formula was fitted on, so the pp-based part is extrapolated."]
+    lo, hi = DM.get("pp_range") or (7000, 21000)
+    warn = [] if lo <= pp <= hi else [f"{pp:,.0f}pp is outside the {lo:,.0f}–{hi:,.0f}pp range the pp formula was fitted on, so the pp-based part is extrapolated."]
     date_min = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 3 * 365.25 * 86400))
     prof = otr.get(f"/players/{u['id']}", {"keyType": "osu"})
     sw = sb = 0.0; n = n_curve = 0; mids = []

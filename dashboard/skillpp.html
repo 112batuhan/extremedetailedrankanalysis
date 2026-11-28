@@ -23,8 +23,8 @@
 
 <header class="wrap hero">
   <h1>Skill-pp formula</h1>
-  <p class="lede">Values each player by the pp their tournament scores play like. Expected score is a straight line in skill, and typical skill is a straight line in ln(pp), so equal value sums give equally strong teams on any pool, with no K to tune.</p>
-  <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)        never more than  cap − value(#150,000)</span>
+  <p class="lede">Values each player by the pp their tournament scores play like. Expected score is a straight line in skill, and typical skill is a straight line in pp, so equal value sums give equally strong teams on any pool, with no K to tune.</p>
+  <span class="formula">value = 0.75 · skill-pp + 2400        never more than  cap − value(#150,000)</span>
 </header>
 
 <div class="bar" role="region" aria-label="Skill-pp formula settings">
@@ -56,7 +56,7 @@
   <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
   <div class="grid2"><div class="card"><h3>Every star’s best team</h3><p class="small muted" style="margin:.3rem 0 .6rem">The strongest partner the cap allows, against two equal cap players.</p><div class="tablebox" style="max-height:380px"><table id="stars"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">Partner rank</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div>
   <div class="card"><h3>Check a team</h3>
-    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-300 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-1000 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
     <div class="team">
       <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
       <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
@@ -67,7 +67,7 @@
 
 <section aria-labelledby="tbl-h">
   <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
-  <p class="ink2">Skill-pp is the pp of a typical player with that skill; outside the Turkish top 300 it is the player’s own pp. A “pp floor” tag means the player scores below their pp and is counted at it; “ceiling” means the value is held at the cap limit. Players rated on the overview page are listed too.</p></div>
+  <p class="ink2">Skill-pp is the pp of a typical player with that skill; outside the Turkish top 1000 it is the player’s own pp. A “pp floor” tag means the player scores below their pp and is counted at it; “ceiling” means the value is held at the cap limit. Players rated on the overview page are listed too.</p></div>
   <div class="tools">
     <input id="q" type="text" placeholder="Search player" aria-label="Search player">
     <div class="seg" id="src" role="group" aria-label="Filter by data source">
@@ -83,19 +83,19 @@
 <section aria-labelledby="method-h">
   <div class="sec-head"><h2 id="method-h">How the skill-pp formula works</h2></div>
   <div class="card prose">
-    <span class="formula">value = 7600 · ln(skill-pp ÷ 2720)        never more than  cap − value(#150,000)
+    <span class="formula">value = 0.75 · skill-pp + 2400        never more than  cap − value(#150,000)
 
 skill-pp = the pp of a typical player with that skill
-         = their own pp for anyone outside the Turkish top 300
+         = their own pp for anyone outside the Turkish top 1000
 floor    = with "never below own pp" on: skill-pp = max(skill-pp, own pp),
            and players without o!TR matches use their own pp
 
-edge bend c (0 = the formula above):
-value = cap/2 + (7600 / c) · ((skill-pp ÷ pp_eq)^c − 1)
-pp_eq = 2720 · e^(cap / 15200)   (the equal cap team's pp: 10,139pp at cap 20,000)</span>
-    <p>Expected score is a straight line in skill on every map, and typical skill is a straight line in ln(pp). So a value linear in ln(pp) is linear in expected score, which is exactly what makes equal value sums equally strong teams. It needs no K and stays fair on easy and hard pools alike. For measured players, skill-pp replaces their real pp with the pp their tournament scores play like. Raikouhou plays like a 25,500pp player, and Shinkiro like 16,800pp instead of his 11,650pp. The ceiling is what lets the strongest player register at all. It only binds for players above about 23,700 skill-pp, which today is Raikouhou alone. At a 20,000 cap his team then still wins about 60% of maps, and no formula can do better: even with the weakest allowed partner, his skill exceeds two cap-level players. From a cap of about 20,750 he fits without the ceiling.</p>
-    <p><b>The pp floor</b> (on by default) means scores can only raise a player’s value, never lower it below their pp. 41 of the 91 measured players score below what their pp predicts, and they are counted at their pp. The cost is fairness for their teams: on the OTR26 finals pool at a 20,000 cap, their best legal teams win a median 46% of maps against two cap players, and the furthest-off are around 34–40%. The stars’ average drift goes from ±0.3% to ±1.4%. Turn the floor off to see the fully skill-based values.</p>
-    <p><b>The edge bend c</b> moves only the edges. The equal cap team is worth cap/2 for every c, and players near the cap level barely change. Below 0 it squeezes the extremes, so a star costs less and can take a stronger partner. Above 0 it stretches them, so a star needs a weaker partner. On a 6.28★ pool at a 20,000 cap, c = −0.5 moves Raikouhou’s partner from #150,000 to about #91,000, and his team goes from 56% to 67%. Any c other than 0 makes star-plus-weak-partner teams uneven (stronger below 0, weaker above), so c = 0 stays the fairest setting.</p>
+edge bend c (0 = the formula above), with e = 1 + c:
+value = cap/2 + (0.75 · pp_eq ÷ e) · ((skill-pp ÷ pp_eq)^e − 1)
+pp_eq = (cap/2 − 2400) ÷ 0.75   (the equal cap team's pp: 10,133pp at cap 20,000)</span>
+    <p>Expected score is a straight line in skill on every map, and across the TR top 1000 typical skill is a straight line in pp. So a value linear in pp is linear in expected score, which is exactly what makes equal value sums equally strong teams. It needs no K and stays fair on easy and hard pools alike. For measured players, skill-pp replaces their real pp with the pp their tournament scores play like. Raikouhou plays like a 22,500pp player, and Shinkiro like 16,900pp instead of his 11,650pp. The ceiling is what lets the strongest players register at all. At a 20,000 cap it binds above about 15,800 skill-pp, which today is five players: Raikouhou, kr__, spray-, Shinkiro and LyeRR. Even with the weakest allowed partner, their skill exceeds two cap-level players, so no formula can make their teams even. Raikouhou’s team still wins about 78% of maps on a 5.92★ pool; the other four land at 51–56%. From a cap of about 25,000 Raikouhou fits without the ceiling.</p>
+    <p><b>The pp floor</b> (on by default) means scores can only raise a player’s value, never lower it below their pp. 80 of the 156 measured players score below what their pp predicts, and they are counted at their pp. The cost is fairness for their teams, which come out weaker than their value says. On a 5.92★ pool at a 20,000 cap the stars’ average drift goes from ±2.3% with the floor off to ±3.0% with it on. Turn the floor off to see the fully skill-based values.</p>
+    <p><b>The edge bend c</b> moves only the edges. The equal cap team is worth cap/2 for every c, and players near the cap level barely change. Below 0 it squeezes the extremes, so a star costs less and can take a stronger partner. Above 0 it stretches them, so a star needs a weaker partner. c = −1 is the older ln(pp) formula, which matched the model before it covered the top 1000. On a 5.92★ pool at a 20,000 cap the stars’ average drift is ±3.0% at c = 0, ±4.7% at c = −0.5 and ±6.5% at c = −1. Any c other than 0 makes star-plus-weak-partner teams uneven (stronger below 0, weaker above), so c = 0 stays the fairest setting.</p>
   </div>
 </section>
 </main>

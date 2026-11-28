@@ -37,7 +37,10 @@ const shareM = (th,m) => clamp(m.a+m.b*th, 0.005, 1.02);
 const poolLabel = () => poolActive() ? `the ${POOL.length}-map pool` : `a ${S.pool.toFixed(2)}★ pool`;
 const share = th => {const ms=poolMaps();return ms.reduce((s,m)=>s+shareM(th,m),0)/ms.length};
 const ppAt = r => Math.max(800, M.pp_rank[0]+M.pp_rank[1]*Math.log(r));
-const thTyp = r => M.cT[0]+M.cT[1]*Math.log(ppAt(r))+M.cT[2]*M.acc_mean;
+// pp prior: skill = c0 + c1·x(pp) + c2·acc, x = pp/1000 (straight in pp) or ln pp for older data files
+const PRIOR_LOG = M.prior_form!=="pp";
+const thFromPP = pp => M.cT[0]+M.cT[1]*(PRIOR_LOG?Math.log(pp):pp/1000)+M.cT[2]*M.acc_mean;
+const thTyp = r => thFromPP(ppAt(r));
 const vRank = (r,K=S.K) => S.A - S.B*Math.log(r+K) - S.B*K/(r+K);
 const P = D.players;
 P.forEach(p=>{p.meas = p.n>0; p.srcKey = p.meas?"m":"x";});
@@ -53,16 +56,17 @@ function affine(K){
   const beta=sxy/sxx; return {alpha:my-beta*mx,beta};
 }
 let AF = affine(S.K);
-// Skill-pp formula: value = 7600 · ln(skill-pp / 2720), never above cap − value(#limit).
-// skill-pp = the pp a typical player with this skill has; outside the top 300 it is just their pp.
-const SPP={A:7600,B:2720};
-const skillPP = th => Math.exp((th-M.cT[0]-M.cT[2]*M.acc_mean)/M.cT[1]);
-const thFromPP = pp => M.cT[0]+M.cT[1]*Math.log(pp)+M.cT[2]*M.acc_mean;
+// Skill-pp formula: value = 0.75 · skill-pp + 2400, never above cap − value(#limit).
+// Straight in skill-pp because typical skill is straight in pp (the model's pp prior), so equal value sums are equal teams.
+// skill-pp = the pp a typical player with this skill has; outside the analysed TR set it is just their pp.
+const SPP={a:0.75,b:2400};
+const skillPP = th => {const x=(th-M.cT[0]-M.cT[2]*M.acc_mean)/M.cT[1]; return PRIOR_LOG?Math.exp(x):Math.max(100,x*1000)};
 const rankFromPP = pp => Math.exp((pp-M.pp_rank[0])/M.pp_rank[1]);
-// Bend coefficient c, anchored at the equal cap team (pp_eq): value = cap/2 + (A/c)·((pp/pp_eq)^c − 1).
-// c = 0 is the plain log formula A·ln(pp/B). The equal cap team is cap/2 for every c, so only the edges move.
-const ppEq = () => SPP.B*Math.exp(S.cap/2/SPP.A);
-const vPP = pp => Math.abs(S.c||0)<1e-9 ? SPP.A*Math.log(pp/SPP.B) : S.cap/2 + (SPP.A/S.c)*(Math.pow(pp/ppEq(),S.c)-1);
+// Bend coefficient c, anchored at the equal cap team (pp_eq): with e = 1 + c, value = cap/2 + (0.75·pp_eq/e)·((pp/pp_eq)^e − 1).
+// c = 0 is the straight formula; c = −1 is the old log form. The equal cap team is cap/2 for every c, so only the edges move.
+const ppEq = () => (S.cap/2-SPP.b)/SPP.a;
+const vPP = pp => {const e=1+(S.c||0), q=ppEq(), s=SPP.a*q; // e = 1 is the straight formula
+  return Math.abs(e)<1e-9 ? S.cap/2 + s*Math.log(pp/q) : S.cap/2 + (s/e)*(Math.pow(pp/q,e)-1)};
 const sppCeiling = () => S.cap - vPP(ppAt(S.limit));
 // With the floor on, a measured player who scores below what their pp predicts is counted at their own pp,
 // and players without match data use their pp.
@@ -214,7 +218,7 @@ function renderFacts(){
   $("#facts").innerHTML=[
    [fmt(C.scores_tr),"scores by TR players"],[fmt(C.scores),"scores in total"],[fmt(C.matches),"matches"],[fmt(C.tournaments),"tournaments"],
    [fmt(C.map_versions),"map versions"],[fmt(C.stats_samples),`worldwide map samples (${fmt(C.stats_maps)} maps)`],
-   [C.measured+" / 300","measured, rest estimated"],[D.generated,"data as of"]].map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join("");
+   [C.measured+" / "+P.length,"measured, rest estimated"],[D.generated,"data as of"]].map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join("");
 }
 function renderDetail(){
   const box=$("#detail"); if(!box) return; const p=P.find(x=>x.u===S.sel);
@@ -242,25 +246,42 @@ function renderDetail(){
 function renderPP(){
   const el=$("#ppchart"); if(!el) return; el.innerHTML="";
   const W=Math.min(1120,el.clientWidth||900),H=380,m={l:44,r:16,t:12,b:34};
-  const x=d3.scaleLog().domain([7000,21000]).range([m.l,W-m.r]);
+  // pp axis follows the data: a little padding on a log scale, so the whole TR set fits however far down it goes
+  const ppLo=d3.min(P,p=>p.pp)/1.04, ppHi=d3.max(P,p=>p.pp)*1.04;
+  const x=d3.scaleLog().domain([ppLo,ppHi]).range([m.l,W-m.r]);
+  const ppTicks=[3000,4000,5000,6000,7000,8000,10000,12000,14000,17000,20000,25000,30000].filter(v=>v>=ppLo&&v<=ppHi)
+    .reduce((kept,v)=>{if(!kept.length||x(v)-x(kept[kept.length-1])>=62) kept.push(v); return kept},[]); // keep labels apart on narrow screens
   const y=d3.scaleLinear().domain([d3.min(P,p=>p.th)-.3,d3.max(P,p=>p.th)+.3]).range([H-m.b,m.t]);
   const svg=d3.select(el).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%");
   svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
-  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).tickValues([7000,8000,10000,12000,14000,17000,20000]).tickFormat(d=>fmt(d)+"pp"));
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).tickValues(ppTicks).tickFormat(d=>fmt(d)+"pp"))
+    .selectAll(".tick text").filter(d=>x(d)>W-m.r-30).attr("text-anchor","end").attr("dx","0.6em"); // last label stays inside the frame
   svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6));
   svg.append("text").attr("x",m.l+4).attr("y",m.t+10).text("skill");
-  const xs=d3.range(7000,21001,200);
-  svg.append("path").attr("d",d3.line().x(d=>x(d)).y(d=>y(M.cT[0]+M.cT[1]*Math.log(d)+M.cT[2]*M.acc_mean))(xs)).attr("fill","none").attr("stroke","var(--ink-2)").attr("stroke-width",1.5).attr("stroke-dasharray","5 4");
+  const xs=d3.range(ppLo,ppHi,(ppHi-ppLo)/200).concat(ppHi);
+  svg.append("path").attr("d",d3.line().x(d=>x(d)).y(d=>y(thFromPP(d)))(xs)).attr("fill","none").attr("stroke","var(--ink-2)").attr("stroke-width",1.5).attr("stroke-dasharray","5 4");
   const est=P.filter(p=>!p.meas), mes=P.filter(p=>p.meas);
-  svg.append("g").selectAll("circle").data(est).join("circle").attr("cx",p=>x(p.pp)).attr("cy",p=>y(p.th)).attr("r",4).attr("fill","none").attr("stroke","var(--pt-muted)").attr("stroke-width",1.5);
+  svg.append("g").selectAll("circle").data(est).join("circle").attr("cx",p=>x(p.pp)).attr("cy",p=>y(p.th)).attr("r",est.length>400?3:4).attr("fill","none").attr("stroke","var(--pt-muted)").attr("stroke-opacity",est.length>400?.6:1).attr("stroke-width",est.length>400?1.25:1.5);
   const g=svg.append("g").selectAll("g").data(mes).join("g");
   g.append("line").attr("x1",p=>x(p.pp)).attr("x2",p=>x(p.pp)).attr("y1",p=>y(p.th-p.sd)).attr("y2",p=>y(p.th+p.sd)).attr("stroke","var(--s1)").attr("stroke-opacity",.35).attr("stroke-width",2);
   g.append("circle").attr("cx",p=>x(p.pp)).attr("cy",p=>y(p.th)).attr("r",5).attr("fill",p=>p.u===S.sel?"var(--s2)":"var(--s1)").attr("stroke","var(--surface)").attr("stroke-width",2);
-  svg.append("g").selectAll("circle").data(P).join("circle").attr("cx",p=>x(p.pp)).attr("cy",p=>y(p.th)).attr("r",9).attr("fill","transparent")
+  svg.append("g").selectAll("circle").data([...est,...mes]).join("circle").attr("cx",p=>x(p.pp)).attr("cy",p=>y(p.th)).attr("r",p=>p.meas?9:5).attr("fill","transparent")
     .style("cursor","pointer").on("mousemove",(e,p)=>showTip(e,`<b>${p.u}</b> · #${p.cr} TR<br>${fmt(p.pp)}pp · skill ${p.th.toFixed(2)} ± ${p.sd.toFixed(2)}<br>${p.meas?p.n+" scores":"estimated from pp"}`)).on("mouseleave",hideTip)
     .on("click",(e,p)=>{S.sel=p.u;renderTable();renderDetail();renderPP();$("#detail").scrollIntoView({block:"nearest"})});
   const lab=[...mes].sort((a,b)=>Math.abs(b.th-b.prior)-Math.abs(a.th-a.prior)).slice(0,6).concat(mes.filter(p=>p.cr===1));
-  svg.append("g").selectAll("text").data([...new Set(lab)]).join("text").attr("x",p=>x(p.pp)+8).attr("y",p=>y(p.th)+4).text(p=>p.u).style("fill","var(--ink)");
+  // labels: right of the dot, or left of it near the right edge; try nudging up/down, drop the label if it still collides
+  const placed=[], cw=6.2;
+  const labG=svg.append("g");
+  [...new Set(lab)].sort((a,b)=>a.cr-b.cr).forEach(p=>{
+    const w=p.u.length*cw, px=x(p.pp), py=y(p.th), left=px+8+w>W-m.r;
+    for(const dy of [0,-13,13]){
+      const bx=left?px-8-w:px+8, by=py+4+dy;
+      if(placed.some(b=>bx<b.x+b.w+4&&bx+w+4>b.x&&Math.abs(by-b.y)<12)) continue;
+      placed.push({x:bx,y:by,w});
+      labG.append("text").attr("x",left?px-8:px+8).attr("y",by).attr("text-anchor",left?"end":"start").text(p.u).style("fill","var(--ink)");
+      break;
+    }
+  });
   svg.append("text").attr("x",W-m.r).attr("y",H-m.b-8).attr("text-anchor","end").text("dashed: what pp predicts");
 }
 function renderMap(){
@@ -293,7 +314,7 @@ function renderTrust(){
   const nm=new Map(P.map(p=>[p.u,p]));
   let agree=0,tot=0; const rows=D.h2h.map(([a,b,w,n])=>{const A=nm.get(a),B=nm.get(b); const fav=A.th>=B.th?a:b; const favWins=A.th>=B.th?w:n-w; agree+=favWins; tot+=n; return {a,b,w,n,fav,favWins}}).sort((x,y)=>y.n-x.n);
   $("#h2hBox").innerHTML=`<h3>Turkish players on the same maps</h3>
-  <p class="small ink2">Pairs of top-300 players who played at least 5 of the same games. The higher-rated player outscored the other on <b class="mono">${tot?(agree/tot*100).toFixed(0):"–"}%</b> of ${fmt(tot)} shared games. That’s in-sample, so it checks consistency, not prediction.</p>
+  <p class="small ink2">Pairs of TR top-${P.length} players who played at least 5 of the same games. The higher-rated player outscored the other on <b class="mono">${tot?(agree/tot*100).toFixed(0):"–"}%</b> of ${fmt(tot)} shared games. That’s in-sample, so it checks consistency, not prediction.</p>
   <div class="tablebox" style="max-height:260px"><table><thead><tr><th>Pair</th><th class="n">Shared</th><th class="n">Higher-rated won</th></tr></thead><tbody>${rows.slice(0,40).map(r=>`<tr><td>${r.fav} <span class="muted">vs</span> ${r.fav===r.a?r.b:r.a}</td><td class="n">${r.n}</td><td class="n">${r.favWins} / ${r.n}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -443,7 +464,7 @@ function parseEntry(s){
 }
 function renderTeam(){
   const a=parseEntry($("#t1").value), b=parseEntry($("#t2").value), out=$("#teamOut");
-  if(!a||!b){out.innerHTML=`<p class="small" style="color:var(--bad)">Type a top-300 name from the list, a player rated on the overview page, a global rank like #45000, or pp like 9500pp.</p>`;return;}
+  if(!a||!b){out.innerHTML=`<p class="small" style="color:var(--bad)">Type a TR top-${P.length} name from the list, a player rated on the overview page, a global rank like #45000, or pp like 9500pp.</p>`;return;}
   const th=p=>p.th!=null?p.th:(p.ppIn?thFromPP(p.ppIn):thTyp(p.gr));
   const re=rankFor(S.cap/2), eq=[thTyp(re),thTyp(re)];
   const va=valueOf(a,FORM), vb=valueOf(b,FORM), sum=va+vb, legal=sum<=S.cap;
