@@ -59,20 +59,24 @@ const share = th => {const ms=poolMaps();return ms.reduce((s,m)=>s+shareM(th,m),
 // the map tests (from its .osu file, per mods) and sk are the player's adjustments. Maps without
 // a profile (star-level mode, or saved before profiles existed) use the overall skill.
 const SKM = M.skills || null;
-// only skills that held up between halves of players' matches move expected scores
-const skAdj = (p,m) => (m && m.x && p && p.sk) ? m.x.reduce((s,v,k)=>s+(skStable(k)?v*p.sk[k]:0),0) : 0;
+// every skill moves expected scores; the model already pulls a skill's estimates toward zero
+// when players don't really differ on it
+const skAdj = (p,m) => (m && m.x && p && p.sk) ? m.x.reduce((s,v,k)=>s+v*p.sk[k],0) : 0;
 const shareP = (p,m) => shareM(p.th+skAdj(p,m), m);
 const shareOf = p => {const ms=poolMaps();return ms.reduce((s,m)=>s+shareP(p,m),0)/ms.length};
 // one skill's effect in score points on a map that clearly tests it (feature +1.5 sd), at the pool level
 const skPts = (v) => 1e6*bSR(S.pool)*v*1.5;
-// a skill counts only if it held up between two halves of players' matches (build.py)
-const skStable = k => !SKM || !SKM.stable || SKM.stable[k];
-const skWhy = k => SKM.stability[k]==null ? "Not shown as a trait: too few players have enough scores on maps that test it to check it"
-  : `Not shown as a trait: players’ estimates on two halves of their matches only agree at r = ${SKM.stability[k].toFixed(2)} (needs 0.40)`;
-const skSure = (p,k) => p.sk && skStable(k) && Math.abs(p.sk[k]) > 1.645*p.sks[k];
+const skZ = (p,k) => p.sk && p.sks[k]>0 ? Math.abs(p.sk[k])/p.sks[k] : 0;
+// how sure the player's own estimate is: clear at 90%+, leaning at 75%+ sure of the direction
+// (0.674 standard errors from zero, shown lighter)
+const skSure = (p,k) => !!p.sk && skZ(p,k) > 1.645;
+const skLean = (p,k) => !!p.sk && skZ(p,k) > 0.674;
+const skTip = (p,k) => { const v=p.sk[k], pts=fmt(Math.abs(skPts(v))), dir=v>0?"Stronger":"Weaker";
+  return skSure(p,k) ? `${dir} than their overall level: ${pts} points on a map that clearly tests this`
+    : `Leaning ${v>0?"stronger":"weaker"}, not yet clear: about ${Math.round(Phi(skZ(p,k))*100)}% sure of the direction, ${pts} points on a map that clearly tests this`; };
 function styleTags(p,n=2){
   if(!SKM||!p.sk) return [];
-  return SKM.names.map((_,k)=>({k,v:p.sk[k]})).filter(o=>skSure(p,o.k)).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)).slice(0,n);
+  return SKM.names.map((_,k)=>({k,v:p.sk[k]})).filter(o=>skLean(p,o.k)).map(o=>({...o,sure:skSure(p,o.k)})).sort((a,b)=>(b.sure-a.sure)||Math.abs(b.v)-Math.abs(a.v)).slice(0,n);
 }
 const ppAt = r => Math.max(800, M.pp_rank[0]+M.pp_rank[1]*Math.log(r));
 // pp prior: skill = c0 + c1·x(pp) + c2·acc, x = pp/1000 (straight in pp) or ln pp for older data files
@@ -209,7 +213,7 @@ const COL = {
   exp:{h:"Exp. score",n:1,c:p=>fmt(p.exp)},
   n:{h:"Scores",n:1,c:p=>p.n||"<span class='muted'>0</span>"},
   src:{h:"Source",c:srcChip},
-  style:{h:"Style",c:p=>{const t=styleTags(p);return t.length?t.map(o=>`<span class="pill ${o.v>0?"ok":"no"}" title="${o.v>0?"Stronger":"Weaker"} than their overall level: ${fmt(Math.abs(skPts(o.v)))} points on a map that clearly tests this">${o.v>0?"+":"−"} ${SKM.labels[o.k]}</span>`).join(" "):"<span class='muted'>–</span>"}},
+  style:{h:"Style",c:p=>{const t=styleTags(p);return t.length?t.map(o=>`<span class="pill ${o.v>0?"ok":"no"}${o.sure?"":" soft"}" title="${skTip(p,o.k)}">${o.v>0?"+":"−"} ${SKM.labels[o.k]}</span>`).join(" "):"<span class='muted'>–</span>"}},
   spp:{h:"Skill-pp",n:1,c:p=>fmt(p.spp)+(p.floored?` <span class="pill mid" title="Scores like ${fmt(skillPP(p.th))}pp, counted at own pp">pp floor</span>`:"")},
   vr:{h:"Rank value",n:1,c:p=>fmt(p.vr)},
   bonus:{h:"Form bonus",n:1,c:p=>isNaN(p.bonus)?"–":signed(p.bonus)},
@@ -261,14 +265,21 @@ function renderFacts(){
 }
 function skillBlock(p){
   if(!SKM||!p.sk) return "";
-  const rows=SKM.names.map((_,k)=>({k,v:skPts(p.sk[k]),e:skPts(1.645*p.sks[k]),sure:skSure(p,k)}));
+  const rows=SKM.names.map((_,k)=>({k,v:skPts(p.sk[k]),e:skPts(1.645*p.sks[k]),sure:skSure(p,k),lean:skLean(p,k),n:p.skn?p.skn[k]:null}));
   const lim=Math.max(60000,...rows.map(r=>Math.abs(r.v)+r.e));
   const pos=v=>50+50*v/lim;
   return `<h4 style="margin:.8rem 0 .2rem">Skill profile</h4>
-  <p class="small muted" style="margin:0 0 .4rem">Points above or below their overall level on a map that clearly tests each skill, at ${S.pool.toFixed(2)}★. The line is the 90% range; faded rows aren’t clear of zero yet, or the skill is not a consistent trait in this dataset.</p>
-  <div class="skills">${rows.map(r=>`<div class="sk-row${r.sure?"":" faint"}"${skStable(r.k)?"":` title="${skWhy(r.k)}"`}><span class="sk-l">${SKM.labels[r.k]}${skStable(r.k)?"":` <span class='muted'>(${SKM.stability[r.k]==null?"too little data":"not consistent"})</span>`}</span>
+  <p class="small muted" style="margin:0 0 .5rem">Points above or below their overall level on a map that clearly tests each skill, at ${S.pool.toFixed(2)}★. The thin line is the 90% range; Maps counts the map versions they played that clearly test each skill.</p>
+  <ul class="sk-key" aria-label="How to read the skill profile">
+    <li><i class="sk-sw"></i><b>Solid</b> clearly stronger or weaker</li>
+    <li class="lean"><i class="sk-sw"></i><b>Light</b> probably (75%+ sure)</li>
+    <li class="faint"><i class="sk-sw"></i><b>Faded</b> no clear difference yet</li>
+    <li><span class="sk-c thin">3</span><b>Amber count</b> under 5 maps, thin evidence</li>
+  </ul>
+  <div class="skills"><div class="sk-row sk-head" aria-hidden="true"><span>Skill</span><span>Vs. their level</span><span>Points</span><span>Maps</span></div>${rows.map(r=>`<div class="sk-row${r.sure?"":r.lean?" lean":" faint"}"${r.lean&&!r.sure?` title="${skTip(p,r.k)}"`:""}><span class="sk-l">${SKM.labels[r.k]}</span>
     <span class="sk-bar"><i class="sk-zero"></i><i class="sk-ci" style="left:${pos(r.v-r.e)}%;width:${pos(r.v+r.e)-pos(r.v-r.e)}%"></i><i class="sk-v ${r.v>=0?"up":"dn"}" style="left:${Math.min(pos(0),pos(r.v))}%;width:${Math.abs(pos(r.v)-pos(0))}%"></i></span>
-    <span class="sk-n mono">${r.v>=0?"+":"−"}${fmt(Math.abs(Math.round(r.v/1000)))}k</span></div>`).join("")}</div>`;
+    <span class="sk-n mono">${r.v>=0?"+":"−"}${fmt(Math.abs(Math.round(r.v/1000)))}k</span>
+    <span class="sk-c${r.n!=null&&r.n<5?" thin":""}" title="${r.n==null?"":`${r.n} map version${r.n===1?"":"s"} they played that clearly test ${SKM.labels[r.k].toLowerCase()}${r.n<5?": thin evidence":""}`}">${r.n==null?"–":`${r.n}<span class="sk-cu"> map${r.n===1?"":"s"}</span>`}</span></div>`).join("")}</div>`;
 }
 function renderDetail(){
   const box=$("#detail"); if(!box) return; const p=P.find(x=>x.u===S.sel);

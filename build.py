@@ -25,22 +25,7 @@ def data_name(ds):
     return "data.json" if ds == "all" else f"data-{ds}.json"
 
 
-STAB_MIN_PLAYERS, STAB_MIN_R = 15, 0.4
-
-
-def skill_stability(sk0, sk1, X, obs, hv, pidx, tgt):
-    """Per skill: correlation across TR players of the adjustment estimated on
-    two halves of their matches (players with 8+ scores on maps that test it
-    in each half). None when fewer than STAB_MIN_PLAYERS such players."""
-    op = np.array([pidx[o[0]] for o in obs])
-    out = []
-    for k in range(X.shape[1]):
-        hit = np.abs(X[:, k]) > 0.5
-        c0 = np.bincount(op[hit & (hv == 0)], minlength=len(pidx))
-        c1 = np.bincount(op[hit & (hv == 1)], minlength=len(pidx))
-        ok = [pidx[p] for p in tgt if p in pidx and c0[pidx[p]] >= 8 and c1[pidx[p]] >= 8]
-        out.append(round(float(np.corrcoef(sk0[ok, k], sk1[ok, k])[0, 1]), 3) if len(ok) >= STAB_MIN_PLAYERS else None)
-    return out
+SKILL_MAP_X = 1.0   # a map version "clearly tests" a skill when its feature is 1+ sd above a typical score
 
 
 def build(ds):
@@ -68,15 +53,9 @@ def build(ds):
     for bi in range(40):
         wm = rng.poisson(1.0, len(match_list)).astype(float)
         jobs.append(({"iters": 40, "boot_w": wm[m_of], "skill_x": X}, ["theta"]))
-    # plus two fits on random halves of the matches: is each skill a stable trait?
-    hrng = np.random.default_rng(11)
-    hv = np.array([{m: hrng.integers(2) for m in match_list}[o[4]] for o in obs])
-    jobs += [({"iters": 40, "boot_w": (hv == h).astype(float), "skill_x": X}, ["sk"]) for h in (0, 1)]
     res = par.fits((players, tgt, pinfo, mapinfo, obs, stats_obs), jobs, ds)
-    boot = np.array([r["theta"] for r in res[:-2]])
+    boot = np.array([r["theta"] for r in res])
     print("bootstrap done")
-    stab = skill_stability(res[-2]["sk"], res[-1]["sk"], X, obs, hv, pidx, tgt)
-    print("skill stability across halves:", dict(zip(SK.SKILLS, stab)))
 
     # ------------------------------------------------------------ cross-validation
     cv = exp_cv.run({"model": {"skill_x": X}, "no_skills": {}, "logit_link": {"link": "logit", "skill_x": X},
@@ -85,12 +64,15 @@ def build(ds):
 
     # ------------------------------------------------------------ players
     acc_mean = float(np.mean([p["accuracy"] for p in players]))
-    per = defaultdict(lambda: {"n": 0, "maps": set(), "matches": set(), "tours": set(), "last": ""})
-    for o in obs:
+    per = defaultdict(lambda: {"n": 0, "maps": set(), "matches": set(), "tours": set(), "last": "",
+                               "skm": [set() for _ in SK.SKILLS]})
+    for row, o in enumerate(obs):
         if o[0] in tgt:
             d = per[o[0]]
             d["n"] += 1; d["maps"].add(o[1]); d["matches"].add(o[4]); d["tours"].add(matches[o[4]]["tour"])
             d["last"] = max(d["last"], o[6][:10])
+            for k in np.nonzero(X[row] >= SKILL_MAP_X)[0]:   # map versions that clearly test skill k
+                d["skm"][k].add(o[1])
     rows = []
     for p in players:
         oid = p.get("otr_id")
@@ -115,6 +97,8 @@ def build(ds):
             # skill adjustments (skill units per 1 sd of each skill feature) and their sd
             "sk": [round(float(v), 4) for v in sk] if sk is not None else None,
             "sks": [round(float(v), 4) for v in sks] if sks is not None else None,
+            # per skill: how many map versions they played that clearly test it (feature >= SKILL_MAP_X sd)
+            "skn": [len(s) for s in d["skm"]] if d else None,
         })
 
     # ------------------------------------------------------------ shared-map head to head (TR vs TR)
@@ -159,8 +143,7 @@ def build(ds):
                   "skills": {"names": SK.SKILLS, "labels": [SK.LABELS[k] for k in SK.SKILLS],
                              "mu": xmu.tolist(), "sd": xsd.tolist(), "tau": F["tau_s"].tolist(),
                              "pattern_scales": pscales.tolist(), "maps_profiled": len(prof),
-                             "stability": stab, "stable": [s is not None and s >= STAB_MIN_R for s in stab],
-                             "stable_rule": f"r >= {STAB_MIN_R} across halves, {STAB_MIN_PLAYERS}+ players"}},
+                             "map_x": SKILL_MAP_X}},
         "pool": {"median": float(np.median(srs_recent)), "p25": float(np.percentile(srs_recent, 25)),
                  "p75": float(np.percentile(srs_recent, 75))},
         "cv": cv,

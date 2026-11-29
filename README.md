@@ -167,10 +167,20 @@ Three checks:
 - **Game winners** (`exp_cv.py`): 64.3% with skills, 62.0% without (all
   matches); 61.1% vs 60.0% (fixed rosters).
 
-A skill is shown as a player trait, and moves expected scores, only if TR
-players' estimates from two random halves of their matches agree (r ≥ 0.4, with
-15+ players; `model.json → skills.stability`). On all matches 10 of 12 pass.
-High AR (DT) and low AR (no-mod) have too little data to check yet.
+All 12 skills move expected scores. The model estimates how much players really
+differ on each skill and pulls every estimate toward zero when they don't, so a
+skill that is mostly noise can't produce confident player numbers. (An earlier
+extra check split matches into halves and hid skills that didn't agree across
+them. It repeated that shrinkage more crudely and was removed; `exp_skills.py`
+still reports it.) Low AR cuts held-out error on low-AR scores by 7.2% for TR
+players; high AR by 0.4%.
+
+- **Maps column** (skill profile): how many map versions the player played that
+  clearly test each skill (feature 1+ sd above a typical score, `SKILL_MAP_X`
+  in `build.py`). Under 5 is marked as thin evidence.
+- **Style tags and rows:** solid when the player's own estimate is 90%+ sure.
+  Outlined/lighter ("leaning") at 75%+ sure of the direction (0.674 standard
+  errors from zero). Faded below that.
 
 Everything slow runs in parallel (`par.py`; `WORKERS`, default all cores but 8).
 
