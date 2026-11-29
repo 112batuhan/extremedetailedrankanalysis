@@ -13,8 +13,33 @@ capped tournament.
 | `fetch_otr.py` | o!TR: player profile -> `/players/{id}/stats` (its `rating.adjustments` list every rated match with its matchId, last 3 y) -> match details -> tournament pools (SR per mod) |
 | `fetch_extra.py` | o!TR beatmap stats for every played map, osu! API fallback for matches o!TR has no scores for |
 | `analyze.py` | the skill model (below) |
-| `build.py` | fit + bootstrap + cross-validation -> `dashboard/data.json` (view `dashboard/index.html` via a local server) |
+| `build.py` | fit + bootstrap + cross-validation, once per dataset -> `dashboard/data.json` + `model/model.json` (all matches), `dashboard/data-recent.json` + `model/model-recent.json` (last 12 months), and `dashboard/data-fixed.json` + `model/model-fixed.json` (fixed rosters, 2025+). The "Data" switch in the dashboard's top bar picks one |
 | `exp_cv.py` | cross-validated comparison of model variants |
+
+Datasets are defined in `DATASETS` in `analyze.py`. `fixed` keeps only tournaments where every team member plays every map (at most 10% of players had more teammates than the lobby holds) from 2025 on, because rotating rosters let players play only the maps that suit them.
+`recent` keeps only the last 12 months, with a 6-month half-life instead of 1 year, so it follows current form.
+To choose the half-life, I fit on everything up to a cut-off, then predicted every later score, for cut-offs 60, 120 and 180 days back.
+
+| Recency bias within the 12 months | Error on later scores (TR) |
+|---|---|
+| 3-month half-life | 157.9k |
+| 6-month half-life | 155.6k |
+| 12-month half-life | 155.2k |
+| 24-month half-life | 155.1k |
+| All matches, 12-month half-life (for comparison) | 154.2k |
+
+A stronger recency bias doesn't predict upcoming scores better. 6 months costs about 0.3%, and 3 months starts to hurt.
+
+`recent6` keeps the last 6 months with a 3-month half-life. `recent3` keeps the last 3 months with no recency weighting. Both settings were chosen by hand. Same forecast test, scored only on the later scores every window could predict:
+
+| Dataset | TR players with match data | Error on later scores (TR) |
+|---|---|---|
+| All matches | 156 | 148.2k |
+| Last 12 months | 108 | 148.2k |
+| Last 6 months | 77 | 150.1k (+1.3%) |
+| Last 3 months | 43 | 153.3k (+3.4%) |
+
+Shorter windows have too little data to beat the longer ones. In the last 3 months no skill passes the half-to-half check, so that dataset shows no style tags. Its noise estimate (sigma 0.075, against 0.137 for all matches) is also too low: with few scores per map, the map curves absorb part of the noise, so its team win percentages come out more extreme than they should.
 
 All responses are cached under `data/cache/`, so re-running costs no API calls.
 To grow the search (more players, longer window) change `fetch_players.py` /
@@ -88,7 +113,7 @@ prior, i.e. an estimate interpolated from similar-pp players, with a
 correspondingly wide uncertainty.
 
 ### 7. Recency and robustness
-Each score is weighted `0.5^(age in years)` (1-year half-life). Residuals use
+Each score is weighted `0.5^(age in years / half-life)`: 1 year, or 6 months in the `recent` dataset. Residuals use
 Huber weights, so a disconnect or one throw does not dominate. Scores below 1%
 of max are dropped as no-plays.
 
@@ -114,6 +139,40 @@ each held-out game (sum of expected shares). 6,137 games:
 led the logit 62.3% vs 61.9%.)
 
 `exp_cv.py` reruns this for any model variant.
+
+## Skill profiles (map types and player styles)
+
+`mapclass.py` reads each `.osu` file (`fetch_osufiles.py`) in real time and real
+distance after mods: ms between notes after DT/HT, never BPM or snap; spacing
+in circle diameters after HR. It scores each map version's hardest stretches for
+jump aim, flow aim, long streams, short bursts, finger control and tech.
+`skills.py` adds precision (CS), high AR (DT, AR > 10.3), low AR (no-mod) and the
+three HD types (low AR, jump, flow) from the player's own mods. The fit adds one
+adjustment per skill and player on top of overall skill.
+
+Three checks:
+
+- **Voted tags** (`fetch_tags.py`, `calibrate.py`): osu!'s player-voted tags on
+  ranked/loved maps (2,004 maps, 1,497 usable). Thresholds were tuned on half the
+  beatmap sets and scored on the other half: mean AUC 0.728 → 0.749 on the
+  held-out half (jump 0.86, flow 0.61, long streams 0.71, bursts 0.81, finger
+  0.72, tech 0.78). Voters tag "stamina" on sustained streaming, not one long
+  run, so a long stream is streaming kept up across ±15 s, or a run of 24+ notes.
+  Settings: `data/mapclass_params.json`. finger_ms is 160, not the tags' 220,
+  because 160 gave the lowest held-out score error below.
+- **Player evidence** (`exp_skills.py`, all matches): held-out score error for
+  TR players 164.2k → 158.2k (−3.6%) with skills. The gain is for specialists.
+  Split TR players into thirds by how uneven their skill profile is: all-rounders
+  −0.3%, middle −0.9%, specialists −4.6%; Raikouhou −8.3%, kr__ −9.1%.
+- **Game winners** (`exp_cv.py`): 64.3% with skills, 62.0% without (all
+  matches); 61.1% vs 60.0% (fixed rosters).
+
+A skill is shown as a player trait, and moves expected scores, only if TR
+players' estimates from two random halves of their matches agree (r ≥ 0.4, with
+15+ players; `model.json → skills.stability`). On all matches 10 of 12 pass.
+High AR (DT) and low AR (no-mod) have too little data to check yet.
+
+Everything slow runs in parallel (`par.py`; `WORKERS`, default all cores but 8).
 
 ## Cap formulas (dashboard)
 
@@ -186,7 +245,8 @@ the map win rate.
 
 ## Map predictor (live)
 
-`python serve.py` serves the dashboard at http://localhost:8765 with a live
+`python serve.py` serves the dashboard at http://localhost:8765 (`PORT` env to
+change it; the local preview uses 8766 because Anki's AnkiConnect also takes 8765) with a live
 **Map predictor**: paste any beatmap ID or link, pick mods, and every player
 gets an expected score on it. Each map is labelled by where its curve comes from:
 

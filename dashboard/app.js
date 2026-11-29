@@ -4,7 +4,26 @@
 (async function(){
 const PAGE = document.body.dataset.page || "overview";
 const FORM = PAGE==="overview" ? null : PAGE;
-const D = await (await fetch("data.json")).json();
+// Dataset switch (top bar): "all" = every cached match, "fixed" = fixed-roster
+// tournaments since 2025. Picked by ?data=, remembered per browser.
+const DSETS = [["all","All matches"],["recent","Last 12 months"],["recent6","Last 6 months"],["recent3","Last 3 months"],["fixed","Fixed rosters, 2025+"]];
+const DS = (()=>{let q=new URLSearchParams(location.search).get("data"), v=null;
+  try{v=localStorage.getItem("tsi.data")}catch(e){}
+  if(q&&DSETS.some(d=>d[0]===q)){try{localStorage.setItem("tsi.data",q)}catch(e){} return q}
+  return DSETS.some(d=>d[0]===v)?v:"all"})();
+const D = await (await fetch(DS==="all"?"data.json":`data-${DS}.json`)).json();
+(function dataSwitch(){
+  // Lives in the sticky settings bar, first: it is upstream of every other setting.
+  const bar=document.querySelector(".bar .wrap"); if(!bar) return;
+  const box=document.createElement("div"); box.className="ctl dsw";
+  box.innerHTML=`<label for="dsSel">Data</label><div class="row"><select id="dsSel">${
+    DSETS.map(([k,l])=>`<option value="${k}"${k===DS?" selected":""}>${l}</option>`).join("")}</select></div>`;
+  box.querySelector("select").onchange=e=>{ const v=e.target.value; if(v===DS) return;
+    try{localStorage.setItem("tsi.data",v)}catch(err){}
+    const u=new URL(location.href); u.searchParams.set("data",v); location.href=u.toString(); };
+  bar.prepend(box);
+  document.querySelectorAll("[data-dsfield]").forEach(e=>{ const v=(D.dataset||{})[e.dataset.dsfield]; if(v) e.textContent=v; });
+})();
 const M = D.model;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = {
@@ -36,6 +55,25 @@ const poolMaps = () => poolActive() ? POOL : grid().map(sr=>({a:aSR(sr),b:bSR(sr
 const shareM = (th,m) => clamp(m.a+m.b*th, 0.005, 1.02);
 const poolLabel = () => poolActive() ? `the ${POOL.length}-map pool` : `a ${S.pool.toFixed(2)}★ pool`;
 const share = th => {const ms=poolMaps();return ms.reduce((s,m)=>s+shareM(th,m),0)/ms.length};
+// Skill profiles: a measured player's skill on a map = overall skill + x·sk, where x says what
+// the map tests (from its .osu file, per mods) and sk are the player's adjustments. Maps without
+// a profile (star-level mode, or saved before profiles existed) use the overall skill.
+const SKM = M.skills || null;
+// only skills that held up between halves of players' matches move expected scores
+const skAdj = (p,m) => (m && m.x && p && p.sk) ? m.x.reduce((s,v,k)=>s+(skStable(k)?v*p.sk[k]:0),0) : 0;
+const shareP = (p,m) => shareM(p.th+skAdj(p,m), m);
+const shareOf = p => {const ms=poolMaps();return ms.reduce((s,m)=>s+shareP(p,m),0)/ms.length};
+// one skill's effect in score points on a map that clearly tests it (feature +1.5 sd), at the pool level
+const skPts = (v) => 1e6*bSR(S.pool)*v*1.5;
+// a skill counts only if it held up between two halves of players' matches (build.py)
+const skStable = k => !SKM || !SKM.stable || SKM.stable[k];
+const skWhy = k => SKM.stability[k]==null ? "Not shown as a trait: too few players have enough scores on maps that test it to check it"
+  : `Not shown as a trait: players’ estimates on two halves of their matches only agree at r = ${SKM.stability[k].toFixed(2)} (needs 0.40)`;
+const skSure = (p,k) => p.sk && skStable(k) && Math.abs(p.sk[k]) > 1.645*p.sks[k];
+function styleTags(p,n=2){
+  if(!SKM||!p.sk) return [];
+  return SKM.names.map((_,k)=>({k,v:p.sk[k]})).filter(o=>skSure(p,o.k)).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)).slice(0,n);
+}
 const ppAt = r => Math.max(800, M.pp_rank[0]+M.pp_rank[1]*Math.log(r));
 // pp prior: skill = c0 + c1·x(pp) + c2·acc, x = pp/1000 (straight in pp) or ln pp for older data files
 const PRIOR_LOG = M.prior_form!=="pp";
@@ -171,13 +209,14 @@ const COL = {
   exp:{h:"Exp. score",n:1,c:p=>fmt(p.exp)},
   n:{h:"Scores",n:1,c:p=>p.n||"<span class='muted'>0</span>"},
   src:{h:"Source",c:srcChip},
+  style:{h:"Style",c:p=>{const t=styleTags(p);return t.length?t.map(o=>`<span class="pill ${o.v>0?"ok":"no"}" title="${o.v>0?"Stronger":"Weaker"} than their overall level: ${fmt(Math.abs(skPts(o.v)))} points on a map that clearly tests this">${o.v>0?"+":"−"} ${SKM.labels[o.k]}</span>`).join(" "):"<span class='muted'>–</span>"}},
   spp:{h:"Skill-pp",n:1,c:p=>fmt(p.spp)+(p.floored?` <span class="pill mid" title="Scores like ${fmt(skillPP(p.th))}pp, counted at own pp">pp floor</span>`:"")},
   vr:{h:"Rank value",n:1,c:p=>fmt(p.vr)},
   bonus:{h:"Form bonus",n:1,c:p=>isNaN(p.bonus)?"–":signed(p.bonus)},
   v:{h:"Value",n:1,c:p=>`<b>${fmt(p.v)}</b>`+(p.capped?` <span class="pill mid" title="Held at the ceiling: cap − value of #${fmt(S.limit)}">ceiling</span>`:"")},
 };
 const COLS = {
-  overview:["srank","u","cr","gr","pp","th","range","tr","exp","n","src"],
+  overview:["srank","u","cr","gr","pp","th","range","tr","exp","style","n","src"],
   skillpp:["srank","u","cr","pp","th","spp","v","src"],
   rank:["srank","u","cr","gr","th","v","src"],
   hybrid:["srank","u","cr","gr","th","vr","bonus","v","src"],
@@ -186,7 +225,7 @@ const COLS = {
 const ROWS = FORM ? P.concat(RATED.map(p=>Object.assign(p,{rated:true,srcKey:"r"}))) : P;
 function rowsComputed(){
   [...P].sort((a,b)=>b.th-a.th).forEach((p,i)=>p.srank=i+1);
-  ROWS.forEach(p=>{p.exp=Math.round(1e6*share(p.th));
+  ROWS.forEach(p=>{p.exp=Math.round(1e6*shareOf(p));
     if(!FORM) return;
     p.vr=p.gr?vRank(p.gr):NaN; p.v=valueOf(p,FORM);
     if(FORM==="hybrid") p.bonus=p.v-p.vr;
@@ -220,13 +259,24 @@ function renderFacts(){
    [fmt(C.map_versions),"map versions"],[fmt(C.stats_samples),`worldwide map samples (${fmt(C.stats_maps)} maps)`],
    [C.measured+" / "+P.length,"measured, rest estimated"],[D.generated,"data as of"]].map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join("");
 }
+function skillBlock(p){
+  if(!SKM||!p.sk) return "";
+  const rows=SKM.names.map((_,k)=>({k,v:skPts(p.sk[k]),e:skPts(1.645*p.sks[k]),sure:skSure(p,k)}));
+  const lim=Math.max(60000,...rows.map(r=>Math.abs(r.v)+r.e));
+  const pos=v=>50+50*v/lim;
+  return `<h4 style="margin:.8rem 0 .2rem">Skill profile</h4>
+  <p class="small muted" style="margin:0 0 .4rem">Points above or below their overall level on a map that clearly tests each skill, at ${S.pool.toFixed(2)}★. The line is the 90% range; faded rows aren’t clear of zero yet, or the skill is not a consistent trait in this dataset.</p>
+  <div class="skills">${rows.map(r=>`<div class="sk-row${r.sure?"":" faint"}"${skStable(r.k)?"":` title="${skWhy(r.k)}"`}><span class="sk-l">${SKM.labels[r.k]}${skStable(r.k)?"":` <span class='muted'>(${SKM.stability[r.k]==null?"too little data":"not consistent"})</span>`}</span>
+    <span class="sk-bar"><i class="sk-zero"></i><i class="sk-ci" style="left:${pos(r.v-r.e)}%;width:${pos(r.v+r.e)-pos(r.v-r.e)}%"></i><i class="sk-v ${r.v>=0?"up":"dn"}" style="left:${Math.min(pos(0),pos(r.v))}%;width:${Math.abs(pos(r.v)-pos(0))}%"></i></span>
+    <span class="sk-n mono">${r.v>=0?"+":"−"}${fmt(Math.abs(Math.round(r.v/1000)))}k</span></div>`).join("")}</div>`;
+}
 function renderDetail(){
   const box=$("#detail"); if(!box) return; const p=P.find(x=>x.u===S.sel);
   if(!p){box.hidden=true;return;} box.hidden=false;
   const sc=D.scores[p.u]||[];
   box.innerHTML=`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem"><h3>${p.u} <span class="muted small">#${p.cr} TR · #${fmt(p.gr)} global · ${fmt(p.pp)}pp</span></h3><button type="button" class="chip" id="closeD" style="cursor:pointer">Close</button></div>
-  <p class="small ink2" style="margin:.4rem 0">${p.meas?`Skill ${p.th.toFixed(2)} ± ${p.sd.toFixed(2)} from ${p.n} scores on ${p.maps} map versions in ${p.m} matches (last ${p.last}). pp alone predicts ${p.prior.toFixed(2)}. Each dot is one score; the line is the model’s expected score for this player by star rating.`:`No o!TR matches in the last 3 years, so skill is estimated from players with similar pp and accuracy: ${p.th.toFixed(2)} ± ${p.sd.toFixed(2)}.`}</p>
-  ${p.tours.length?`<p class="small muted">Tournaments: ${p.tours.join(" · ")}</p>`:""}<div id="dchart"></div>`;
+  <p class="small ink2" style="margin:.4rem 0">${p.meas?`Skill ${p.th.toFixed(2)} ± ${p.sd.toFixed(2)} from ${p.n} scores on ${p.maps} map versions in ${p.m} matches (last ${p.last}). pp alone predicts ${p.prior.toFixed(2)}. Each dot is one score; the line is the model’s expected score for this player by star rating.`:`No o!TR matches in this dataset (${(D.dataset||{}).window||"last 3 years"}), so skill is estimated from players with similar pp and accuracy: ${p.th.toFixed(2)} ± ${p.sd.toFixed(2)}.`}</p>
+  ${p.tours.length?`<p class="small muted">Tournaments: ${p.tours.join(" · ")}</p>`:""}${skillBlock(p)}<div id="dchart"></div>`;
   $("#closeD").onclick=()=>{S.sel=null;renderTable();renderDetail();renderPP()};
   if(!sc.length) return;
   const W=Math.min(760,box.clientWidth-30),H=240,m={l:44,r:12,t:10,b:30};
@@ -308,7 +358,7 @@ function renderTrust(){
   const cv=D.cv, pct=v=>(v[0]*100).toFixed(1)+"%";
   $("#cvBox").innerHTML=`<h3>Predicting games it hasn’t seen</h3>
   <p class="small ink2">The matches are split into 5 groups. The model is fit without one group, then predicts which side won each game in that group. Repeated for all five, that gives ${fmt(cv.model[1])} games.</p>
-  <dl class="kv"><dt>This model</dt><dd>${pct(cv.model)}</dd>${cv.logit_link?`<dt>Same, logit score scale</dt><dd>${pct(cv.logit_link)}</dd>`:""}${cv.no_trend?`<dt>Same, no form trend</dt><dd>${pct(cv.no_trend)}</dd>`:""}
+  <dl class="kv"><dt>This model</dt><dd>${pct(cv.model)}</dd>${cv.no_skills?`<dt>Same, without skill profiles</dt><dd>${pct(cv.no_skills)}</dd>`:""}${cv.logit_link?`<dt>Same, logit score scale</dt><dd>${pct(cv.logit_link)}</dd>`:""}${cv.no_trend?`<dt>Same, no form trend</dt><dd>${pct(cv.no_trend)}</dd>`:""}
   <dt>o!TR rating before the match</dt><dd>${pct(cv.otr_before)}</dd></dl>
   <p class="small muted">Single maps are noisy, so even a perfect rating can’t call much more than about two in three. The model matches o!TR’s pre-match rating without using Turkish players’ o!TR ratings at all, and unlike o!TR it gives an expected score on a specific map, which the cap formulas need.</p>`;
   const nm=new Map(P.map(p=>[p.u,p]));
@@ -322,7 +372,7 @@ function renderTrust(){
 const SRC={played:["m","from fetched matches"],samples:["s","from o!TR scores"],sr_only:["warn","star rating only"]};
 const savePool=()=>store.set("pool",POOL);
 async function lookup(id,mods){
-  const r=await fetch(`/api/map?id=${encodeURIComponent(id)}&mods=${encodeURIComponent(mods)}`);
+  const r=await fetch(`/api/map?id=${encodeURIComponent(id)}&mods=${encodeURIComponent(mods)}&data=${DS}`);
   const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||"Lookup failed"); return d;
 }
 async function addMaps(list){
@@ -344,11 +394,14 @@ function renderPool(){
   syncPoolMode();
   const best=[...P].sort((a,b)=>b.th-a.th)[0];
   const mexp=(th,m)=>Math.round(1e6*shareM(th,m)*m.mult);
+  const pexp=(p,m)=>Math.round(1e6*shareP(p,m)*m.mult);
+  const tagCell=m=>m.tags?(m.tags.length?m.tags.map(t=>`<span class="chip">${t}</span>`).join(" "):"<span class='muted small'>balanced</span>"):"<span class='muted small' title='Added before skill profiles existed. Remove and add again to profile it.'>–</span>";
   $("#poolTbl tbody").innerHTML=POOL.length?POOL.map((m,i)=>{const [c,t]=SRC[m.status];
     return `<tr title="${m.label}"><td class="mono">${m.mods}${m.freemod?" <span class='muted small'>as HD</span>":""}</td><td style="white-space:normal;min-width:220px"><a href="https://osu.ppy.sh/b/${m.id}" target="_blank" rel="noopener">${m.title}</a></td><td class="n">${m.sr.toFixed(2)}</td>
     <td><span class="chip ${c}">${t}</span>${m.status==="sr_only"?`<div class="small" style="color:var(--warn);white-space:normal;max-width:240px">${m.label}</div>`:""}</td>
-    <td class="n">${fmt(mexp(0,m))}</td><td class="n">${fmt(mexp(best.th,m))}</td><td><button class="xbtn" data-i="${i}" aria-label="Remove map">×</button></td></tr>`}).join("")
-    :`<tr><td colspan="7" class="muted" style="white-space:normal">No maps yet. Add one above, or load the OTR26 finals pool as an example.</td></tr>`;
+    <td style="white-space:normal;min-width:150px">${tagCell(m)}</td>
+    <td class="n">${fmt(mexp(0,m))}</td><td class="n">${fmt(pexp(best,m))}</td><td><button class="xbtn" data-i="${i}" aria-label="Remove map">×</button></td></tr>`}).join("")
+    :`<tr><td colspan="8" class="muted" style="white-space:normal">No maps yet. Add one above, or load the OTR26 finals pool as an example.</td></tr>`;
   $$("#poolTbl .xbtn").forEach(b=>b.onclick=()=>{POOL.splice(+b.dataset.i,1);savePool();renderPool();update()});
   const miss=POOL.filter(m=>m.status==="sr_only");
   $("#poolWarn").innerHTML=miss.length?`<div class="banner"><b>${miss.length} of ${POOL.length} maps</b> ${miss.length===1?"is":"are"} not on o!TR (or ${miss.length===1?"has":"have"} no o!TR scores with these mods) and ${miss.length===1?"was":"were"} estimated from star rating only: ${miss.map(m=>`${m.title.split(" [")[0]} (${m.mods})`).join(", ")}. Expect bigger misses on ${miss.length===1?"it":"those"}.</div>`:"";
@@ -358,7 +411,7 @@ function renderPoolPlayers(){
   const q=($("#pq").value||"").toLowerCase();
   let rows=[...P].sort((a,b)=>b.th-a.th); rows=q?rows.filter(p=>p.u.toLowerCase().includes(q)):rows.slice(0,40);
   if(!POOL.length){$("#ppool thead").innerHTML="";$("#ppool tbody").innerHTML=`<tr><td class="muted">Add maps to see expected scores.</td></tr>`;return;}
-  const ex=(p,m)=>Math.round(1e6*shareM(p.th,m)*m.mult);
+  const ex=(p,m)=>Math.round(1e6*shareP(p,m)*m.mult);
   const top=POOL.map(m=>Math.max(...rows.map(p=>ex(p,m))));
   $("#ppool thead").innerHTML=`<tr><th>Player</th><th class="n">Pool avg</th>${POOL.map(m=>`<th class="n" title="${m.title}">${m.mods}${m.status==="sr_only"?" ⚠":""}<br><span class="muted" style="text-transform:none;letter-spacing:0">${m.sr.toFixed(2)}★</span></th>`).join("")}</tr>`;
   $("#ppool tbody").innerHTML=rows.map(p=>{const v=POOL.map(m=>ex(p,m));
@@ -385,7 +438,7 @@ function renderRated(){
 function initRate(){
   $("#rateForm").onsubmit=async e=>{e.preventDefault();const who=$("#rateU").value.trim();if(!who)return;
     $("#rateBtn").disabled=true;$("#rateMsg").style.color="";$("#rateMsg").textContent=`Rating ${who}… a new player takes up to a minute (one request per match, inside the API rate limits).`;
-    try{const r=await fetch(`/api/player?u=${encodeURIComponent(who)}`);const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"Lookup failed");
+    try{const r=await fetch(`/api/player?u=${encodeURIComponent(who)}&data=${DS}`);const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||"Lookup failed");
       d.meas=d.measured; RATED=RATED.filter(p=>p.id!==d.id); RATED.unshift(d); store.set("rated",RATED);
       $("#rateMsg").textContent=d.label+(d.warn.length?" "+d.warn.join(" "):"")+" Their value under each formula is on that formula’s page."; $("#rateU").value=""; renderRated();
     }catch(err){$("#rateMsg").style.color="var(--bad)";$("#rateMsg").textContent=err.message}
@@ -479,6 +532,37 @@ function renderTeam(){
 }
 
 // ---------- wiring
+// The skill-pp explainer's figures, worked out for the loaded dataset at fixed reference settings
+// (20,000 cap, this dataset's typical pool level, c = 0, pp floor on), so they never go stale.
+function renderSppRef(){
+  if(FORM!=="skillpp"||!$("#refCeil")) return;
+  const keep={cap:S.cap,pool:S.pool,poolMode:S.poolMode,c:S.c,ppFloor:S.ppFloor};
+  const lvl=+D.pool.median.toFixed(2), pct=x=>(x*100).toFixed(1)+"%", W=["no","one","two","three","four","five","six","seven","eight","nine","ten"];
+  const names=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+  try{
+    Object.assign(S,{cap:20000,pool:lvl,poolMode:"level",c:0,ppFloor:true});
+    const meas=P.filter(isMeas).sort((x,y)=>y.th-x.th), r1=meas[0], ceil=sppCeiling();
+    const bindPP=ppEq()+(ceil-S.cap/2)/SPP.a;           // c = 0: value is straight in skill-pp
+    const binders=meas.filter(p=>vPP(sppOf(p))>ceil);
+    const wins=binders.map(p=>starTest(p)).map(x=>x.ok?x.win:null);
+    const ex=meas.slice(1,10).filter(p=>p.pp).sort((x,y)=>skillPP(y.th)/y.pp-skillPP(x.th)/x.pp)[0];
+    const uncap=Math.ceil((SPP.a*skillPP(r1.th)+SPP.b+SPP.a*ppAt(S.limit)+SPP.b)/500)*500;
+    const tag=`In the ${(D.dataset||{}).label||"current"} data`;
+    $("#refPlays").textContent=`${tag}, ${r1.u} plays like a ${fmt(Math.round(skillPP(r1.th)/100)*100)}pp player`+
+      (ex?`, and ${ex.u} like ${fmt(Math.round(skillPP(ex.th)/100)*100)}pp instead of their ${fmt(Math.round(ex.pp/50)*50)}pp.`:".");
+    const others=wins.slice(1).filter(w=>w!=null);
+    $("#refCeil").textContent=`At a 20,000 cap it binds above about ${fmt(Math.round(bindPP/100)*100)} skill-pp, which today is ${W[binders.length]||binders.length} player${binders.length===1?"":"s"}: ${names(binders.map(p=>p.u))}. `+
+      (binders.length?`Even with the weakest allowed partner, their skill exceeds two cap-level players, so no formula can make their teams even. ${r1.u}’s team still wins about ${Math.round((wins[0]||0)*100)}% of maps on a ${lvl.toFixed(2)}★ pool`+
+      (others.length?(()=>{const lo=Math.round(Math.min(...others)*100), hi=Math.round(Math.max(...others)*100);
+        return others.length===1?`; the other one lands at ${lo}%. `:`; the other ${W[others.length]||others.length} land at ${lo===hi?`about ${lo}`:`${lo}–${hi}`}%. `;})():". "):"")+
+      `From a cap of about ${fmt(uncap)} ${r1.u} fits without the ceiling.`;
+    const below=meas.filter(p=>p.pp&&skillPP(p.th)<p.pp).length;
+    const dOn=fairness("skillpp",0).dev; S.ppFloor=false; const dOff=fairness("skillpp",0).dev; S.ppFloor=true;
+    $("#refFloor").textContent=`${tag}, ${below} of the ${meas.length} measured players score below what their pp predicts, and they are counted at their pp. The cost is fairness for their teams, which come out weaker than their value says. On a ${lvl.toFixed(2)}★ pool at a 20,000 cap the stars’ average drift goes from ±${pct(dOff)} with the floor off to ±${pct(dOn)} with it on.`;
+    const bend=[0,-0.5,-1].map(c=>{S.c=c; return fairness("skillpp",0).dev});
+    $("#refBend").textContent=`On a ${lvl.toFixed(2)}★ pool at a 20,000 cap the stars’ average drift is ±${pct(bend[0])} at c = 0, ±${pct(bend[1])} at c = −0.5 and ±${pct(bend[2])} at c = −1 (${(D.dataset||{}).label||"current"} data).`;
+  } finally { Object.assign(S,keep); }
+}
 function update(){
   AF=affine(S.K); save(); syncOut(); rowsComputed(); renderTable();
   if(FORM){renderEq(); renderVerdict(); renderStars(); renderK(); renderTeam();}
@@ -486,6 +570,7 @@ function update(){
 }
 buildHead();
 if(FORM){
+  renderSppRef();
   $("#plist").innerHTML=P.concat(RATED).map(p=>`<option value="${p.u}">`).join("");
   $("#t1").oninput=renderTeam; $("#t2").oninput=renderTeam;
 } else {

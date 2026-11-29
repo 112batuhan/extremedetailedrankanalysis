@@ -1,0 +1,32 @@
+{
+ "params": {
+  "run_ms": 105,
+  "run_spacing": 1.6,
+  "spaced_max": 4.0,
+  "spaced_angle": 110,
+  "spaced_flow": 0.6,
+  "long_run": 24,
+  "burst_max": 16,
+  "long_len_pow": 0.5,
+  "sustain_s": 15,
+  "sustain_lo": 0.15,
+  "sustain_hi": 0.45,
+  "finger_ms": 160,
+  "finger_change": 1.3,
+  "sharp": 100,
+  "wide": 135,
+  "sv_change_w": 8.0,
+  "profile": "peak"
+ },
+ "held_out_auc": {
+  "jump": 0.8620298236390574,
+  "flow": 0.6130355635289152,
+  "long_stream": 0.7126792452830188,
+  "burst": 0.8068266139005689,
+  "finger": 0.7170229335624899,
+  "tech": 0.7828333125855844
+ },
+ "held_out_mean": 0.7490712487499391,
+ "n_tagged": 1497,
+ "note": "finger_ms set to 160 (tags preferred 220): best held-out score error on player evidence, nearly the same tag agreement"
+}

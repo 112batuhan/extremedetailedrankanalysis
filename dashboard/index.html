@@ -23,7 +23,7 @@
 
 <header class="wrap hero">
   <h1>Who is actually strong? Turkey’s top 1000, rated by what they score on real tournament maps</h1>
-  <p class="lede">Every rating below comes from individual ScoreV2 scores in o!TR-verified matches from the last three years, adjusted for how hard each map actually played. Players without recent matches are estimated from players with similar pp.</p>
+  <p class="lede">Every rating below comes from individual ScoreV2 scores in <span data-dsfield="desc">o!TR-verified matches from the last three years</span>, adjusted for how hard each map actually played. Players without recent matches are estimated from players with similar pp.</p>
   <div class="facts" id="facts"></div>
 </header>
 
@@ -89,7 +89,7 @@
     </form>
     <p class="small muted" id="poolMsg"></p>
     <div id="poolWarn"></div>
-    <div class="tablebox" style="max-height:420px"><table id="poolTbl"><thead><tr><th>Mods</th><th>Map</th><th class="n">★</th><th>Source</th><th class="n">TR avg</th><th class="n">Best TR</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="tablebox" style="max-height:420px"><table id="poolTbl"><thead><tr><th>Mods</th><th>Map</th><th class="n">★</th><th>Source</th><th>Tests</th><th class="n">TR avg</th><th class="n">Best TR</th><th></th></tr></thead><tbody></tbody></table></div>
   </div>
   <div class="card" style="display:grid;gap:.6rem">
     <div class="tools"><h3>Expected score per player</h3><input id="pq" type="text" placeholder="Search player" aria-label="Search player in pool table"><span class="small muted">Top 40 by skill, or your search. Raw score with mod multiplier. FM is modelled as HD.</span></div>
@@ -99,7 +99,7 @@
 
 <section aria-labelledby="rate-h">
   <div class="sec-head"><h2 id="rate-h">Rate any player</h2>
-  <p class="ink2">Any osu! player, Turkish or not. Skill comes from their last 40 o!TR matches (ScoreV2, last 3 years) on top of a pp and accuracy estimate. Without matches it is the pp estimate alone. Rated players then appear on every formula page with their value, and can be used by name in its team checker.</p></div>
+  <p class="ink2">Any osu! player, Turkish or not. Skill comes from their last 40 o!TR matches (ScoreV2, <span data-dsfield="window">last 3 years</span>) on top of a pp and accuracy estimate. Without matches it is the pp estimate alone. Rated players then appear on every formula page with their value, and can be used by name in its team checker.</p></div>
   <div class="card" style="display:grid;gap:.6rem">
     <form id="rateForm" class="tools" autocomplete="off">
       <input id="rateU" type="text" placeholder="osu! username, ID or profile link" aria-label="osu! player" style="min-width:min(100%,260px)">
@@ -139,7 +139,7 @@
       <li><b>Few scores on a map? Lean on its star rating.</b> Most maps were played only a few times in these matches, so each map’s <code>a</code> and <code>b</code> start from what a typical map of that star rating looks like. The data moves them away from that only as far as the sample allows. How far a map can differ from its star rating is learned from the heavily played maps (empirical Bayes).</li>
       <li><b>o!TR beatmap stats firm up the curves.</b> For each map, o!TR’s worldwide score samples, each tagged with the scorer’s o!TR rating, enter as extra low-weight observations. They shape the map’s curve but never set a Turkish player’s skill directly.</li>
       <li><b>Opponents tie it together.</b> Every opponent is rated too, starting from their o!TR rating before each match. That links Turkish players who never met.</li>
-      <li><b>Current form.</b> Scores are weighted by a one-year half-life. Each player also has a shrunk linear trend, so “skill” means skill today, not a three-year average.</li>
+      <li><b>Current form.</b> Scores are weighted by a one-year half-life. Each player also has a shrunk linear trend, so “skill” means skill today, not a long-run average.</li>
       <li><b>No data? Similar players.</b> Each Turkish player’s skill starts from what their pp and accuracy predict, a relation fitted on the measured players. With no o!TR matches, that prediction is the estimate, with a wide range.</li>
       <li><b>Robustness.</b> Huber weights soften throws and disconnects. Ranges combine the posterior spread with 40 bootstrap refits that resample whole matches.</li>
     </ol>

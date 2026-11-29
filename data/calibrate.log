@@ -1,0 +1,9 @@
+1497 tagged maps with a .osu file: 768 tuning / 729 held out; 24 workers
+defaults, tuning half      mean AUC 0.710 | jump 0.84 (218/425)  flow 0.57 (188/402)  long_stream 0.72 (75/572)  burst 0.77 (293/330)  finger 0.63 (192/436)  tech 0.74 (389/269)
+defaults, held-out half    mean AUC 0.728 | jump 0.85 (196/427)  flow 0.60 (184/412)  long_stream 0.71 (75/530)  burst 0.79 (273/311)  finger 0.63 (172/433)  tech 0.78 (348/277)
+step 1: finger_ms -> 220  tuning-half mean AUC 0.744
+step 2: sv_change_w -> 8.0  tuning-half mean AUC 0.760
+changed: {'finger_ms': 220, 'sv_change_w': 8.0}
+tuned, tuning half         mean AUC 0.760 | jump 0.87 (218/425)  flow 0.59 (188/402)  long_stream 0.80 (75/572)  burst 0.79 (293/330)  finger 0.75 (192/436)  tech 0.75 (389/269)
+tuned, held-out half       mean AUC 0.762 | jump 0.86 (196/427)  flow 0.63 (184/412)  long_stream 0.71 (75/530)  burst 0.81 (273/311)  finger 0.77 (172/433)  tech 0.79 (348/277)
+wrote C:\Users\112\Desktop\projects\extremedetailedrankanalysis\data\mapclass_params.json

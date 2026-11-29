@@ -17,11 +17,14 @@ Shrinkage (empirical Bayes, EM):
   delta_p ~ N(0, tau_d^2)
 o!TR beatmap stats (worldwide score + rating samples) enter as down-weighted
 observations with skill = g(rating). Scores are weighted 0.5 ** age_years.
+Which matches count is set by the dataset (DATASETS / use()): all, or fixed-roster
+tournaments since 2025.
 """
 import json
 import math
+import os
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
@@ -43,6 +46,73 @@ ANCHOR_N = 300
 # ln pp, keeps falling below the data, so rank extrapolation stays monotone.
 PRIOR_SHAPE = "pp"
 
+# Datasets: which matches count. The dashboard has a "Data" switch for these and
+# build.py writes one data file + model snapshot per dataset.
+#   all    every cached match (the fetch window: last 3 years)
+#   fixed  only tournaments where teams play with fixed rosters (every team
+#          member plays every map: 1v1s, duos, a 3v3 with 3-man teams, ...), from
+#          2025 on. Where rosters are bigger than the lobby, players are picked
+#          only for maps that suit them, which inflates one-skillset players.
+#          Fixed roster = at most max_rotation of the tournament's players had
+#          more teammates than the lobby holds (o!TR teammateIds vs lobbySize),
+#          leaving room for an occasional substitute. On our data tournaments
+#          are either <= 7% or >= 65%, so the cut-off is not delicate.
+# The filter runs on cached data, so switching costs no API calls.
+# days: keep only matches from the last this many days. half_life (years): how
+# fast older scores lose weight (0.5 ** (age / half_life)); None = all equal.
+DATASETS = {
+    "all": {"label": "All matches", "window": "last 3 years", "date_from": None, "max_rotation": None,
+            "half_life": 1.0, "desc": "o!TR-verified matches from the last three years"},
+    "recent": {"label": "Last 12 months", "window": "last 12 months", "date_from": None, "days": 365,
+               "max_rotation": None, "half_life": 0.5,
+               "desc": "o!TR-verified matches from the last 12 months only, with recent matches counting more "
+                       "(half-life 6 months), so the numbers follow current form"},
+    "recent6": {"label": "Last 6 months", "window": "last 6 months", "date_from": None, "days": 182,
+                "max_rotation": None, "half_life": 0.25,
+                "desc": "o!TR-verified matches from the last 6 months only, with recent matches counting more "
+                        "(half-life 3 months)"},
+    "recent3": {"label": "Last 3 months", "window": "last 3 months", "date_from": None, "days": 91,
+                "max_rotation": None, "half_life": None,
+                "desc": "o!TR-verified matches from the last 3 months only, all counted equally (no recency weighting)"},
+    "fixed": {"label": "Fixed rosters, 2025+", "window": "since 2025", "date_from": "2025-01-01", "max_rotation": 0.10,
+              "half_life": 1.0,
+              "desc": "o!TR-verified matches since 2025 from fixed-roster tournaments, where every team member "
+                      "plays every map (tournaments with rotating rosters are left out: players there only play "
+                      "the maps that suit them)"},
+}
+DATASET = os.environ.get("DATASET", "all")
+_fixed = {}
+
+
+def use(ds):
+    """Select the dataset load() (and everything built on it) uses."""
+    global DATASET
+    if ds not in DATASETS:
+        raise ValueError(f"unknown dataset {ds!r}, pick one of {list(DATASETS)}")
+    DATASET = ds
+
+
+def fixed_roster(t, max_rotation):
+    """True if a tournament (from /tournaments/{id}) is played with fixed rosters."""
+    key = (t.get("id"), max_rotation)
+    if key not in _fixed:
+        size = t.get("lobbySize") or 0
+        teams = [len(set(p.get("teammateIds") or [])) + 1 for p in t.get("playerTournamentStats") or []]
+        _fixed[key] = bool(teams) and size > 0 and sum(n > size for n in teams) <= max_rotation * len(teams)
+    return _fixed[key]
+
+
+def match_ok(m, otr, ds=None):
+    """True if an o!TR match (from /matches/{id}) belongs to the dataset."""
+    cfg = DATASETS[ds or DATASET]
+    if cfg["date_from"] and (m.get("startTime") or "")[:10] < cfg["date_from"]:
+        return False
+    if cfg.get("days") and (m.get("startTime") or "")[:10] < (NOW - timedelta(days=cfg["days"])).date().isoformat():
+        return False
+    if cfg["max_rotation"] is not None:
+        return fixed_roster(otr.get(f"/tournaments/{m['tournamentId']}") or {}, cfg["max_rotation"])
+    return True
+
 
 def prior_x(pp, shape=PRIOR_SHAPE):
     """The pp term of the TR prior: theta ~ c0 + c1 * prior_x(pp) + c2 * acc."""
@@ -63,12 +133,16 @@ def diffmods(mods):
     return mods & DIFF_BITS
 
 
-def age_w(ts):
+def age_w(ts, half_life=None):
+    """Recency weight; half_life in years (default: the current dataset's; None = no recency weighting)."""
+    h = half_life if half_life is not None else DATASETS[DATASET].get("half_life", 1.0)
+    if h is None:
+        return 1.0
     try:
         t = datetime.fromisoformat(ts.replace("+00", "+00:00"))
     except Exception:
-        return 0.5
-    return 0.5 ** ((NOW - t).days / 365.25)
+        return 0.5 ** (1 / h)
+    return 0.5 ** ((NOW - t).days / 365.25 / h)
 
 
 def years_ago(ts):
@@ -110,7 +184,7 @@ def load():
     matches = {}
     for mid in match_ids:
         m = otr.get(f"/matches/{mid}")
-        if not m:
+        if not m or not match_ok(m, otr):
             continue
         tour_ids.add(m["tournamentId"])
         matches[mid] = {"name": m["name"], "t": m["startTime"], "tour": m["tournament"]["name"],
@@ -141,7 +215,7 @@ def load():
                                     "sr0": bm.get("sr") or 0, "title": f"{(bm.get('beatmapset') or {}).get('artist','?')} - {(bm.get('beatmapset') or {}).get('title','?')} [{bm.get('diffName','?')}]",
                                     "len": bm.get("drainLength") or 0, "bpm": bm.get("bpm") or 0}
                 obs.append((s["playerId"], key, logit(share), w, mid, g["id"], g.get("startTime") or m["startTime"], share,
-                            rb.get(s["playerId"])))
+                            rb.get(s["playerId"]), mods))  # o[9] = the score's full mods (HD split in skills.py)
     for tid in tour_ids:
         t = otr.get(f"/tournaments/{tid}")
         for b in (t or {}).get("pooledBeatmaps", []):
@@ -191,7 +265,10 @@ def wls(X, y, w, ridge=1e-6):
     return np.linalg.solve(A, X.T @ (w * y))
 
 
-def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, verbose=False, trend=True, opp_rating="earliest", tr_rating_prior=False, tv_rating="opponents", link="linear", robust=True, prior_shape=PRIOR_SHAPE):
+def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, verbose=False, trend=True, opp_rating="earliest", tr_rating_prior=False, tv_rating="opponents", link="linear", robust=True, prior_shape=PRIOR_SHAPE, skill_x=None):
+    """skill_x: optional (N x K) skill features per score (skills.features). Each
+    player then also gets K skill adjustments s_pk, skill on a score being
+    theta + delta*t + x_i . s_p, with s_pk ~ N(0, tau_k^2) (EM, like delta)."""
     pids = sorted({o[0] for o in obs} | set(tgt))
     pidx = {p: i for i, p in enumerate(pids)}
     keys = list(mapinfo)
@@ -256,6 +333,9 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
         FT = np.c_[np.ones(P), [prior_x(tgt[p]["pp"], prior_shape) if p in tgt else 0 for p in pids], acc]
     cT = np.zeros(FT.shape[1])
     huber = np.ones(len(obs))
+    K = 0 if skill_x is None else skill_x.shape[1]
+    sk = np.zeros((P, K)); sk_sd = np.zeros((P, K)); tau_s2 = np.full(K, 0.02)
+    xs = np.zeros(len(obs)) if not K else None   # x_i . s_p per score
     for it in range(iters):
         # --- priors
         muA = XA @ np.zeros(3) if it == 0 else XA @ cA
@@ -263,7 +343,9 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
         th_anon = g0 + g1 * sr_
         # --- map step: 2x2 ridge per map
         w = ow * huber / sigma2
-        t = theta[op] + delta[op] * otau + g1 * dr
+        if K:
+            xs = np.einsum("ij,ij->i", skill_x, sk[op])
+        t = theta[op] + delta[op] * otau + g1 * dr + xs
         S0 = np.bincount(om, w, M); S1 = np.bincount(om, w * t, M); S2 = np.bincount(om, w * t * t, M)
         Y0 = np.bincount(om, w * oz, M); Y1 = np.bincount(om, w * t * oz, M)
         if len(sm):
@@ -284,7 +366,27 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
         bb = b[om]
         rr = oz - a[om] - bb * g1 * dr
         Pw = np.bincount(op, w * bb * bb, P)
-        if trend:
+        if K:
+            # joint solve per player for [theta, (delta), s_1..s_K]
+            cols = [bb] + ([bb * otau] if trend else []) + [bb * skill_x[:, k] for k in range(K)]
+            Z = np.stack(cols, 1); D = Z.shape[1]
+            Amat = np.zeros((P, D, D)); rhs = np.zeros((P, D))
+            for u in range(D):
+                rhs[:, u] = np.bincount(op, w * Z[:, u] * rr, P)
+                for v in range(u, D):
+                    Amat[:, u, v] = Amat[:, v, u] = np.bincount(op, w * Z[:, u] * Z[:, v], P)
+            pprec = [1 / prior_v] + ([np.full(P, 1 / tau_d2)] if trend else []) + [np.full(P, 1 / tau_s2[k]) for k in range(K)]
+            for u in range(D):
+                Amat[:, u, u] += pprec[u]
+            rhs[:, 0] += prior_mu / prior_v
+            sol = np.linalg.solve(Amat, rhs[:, :, None])[:, :, 0]
+            cov = np.linalg.inv(Amat)
+            theta = sol[:, 0]; theta_sd = np.sqrt(cov[:, 0, 0])
+            o0 = 2 if trend else 1
+            if trend:
+                delta = sol[:, 1]; vd_raw = cov[:, 1, 1]
+            sk = sol[:, o0:]; sk_sd = np.sqrt(np.stack([cov[:, o0 + k, o0 + k] for k in range(K)], 1))
+        elif trend:
             x2 = bb * otau
             P11 = Pw + 1 / prior_v
             P12 = np.bincount(op, w * bb * x2, P)
@@ -302,10 +404,13 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
         # --- identify the scale: TR top ANCHOR_N mean 0, sd 1
         m0, s0 = theta[is_anc].mean(), theta[is_anc].std()
         theta = (theta - m0) / s0; theta_sd = theta_sd / s0; delta = delta / s0
+        sk = sk / s0; sk_sd = sk_sd / s0; tau_s2 = tau_s2 / s0 ** 2
         a = a + b * m0; b = b * s0
         g0 = (g0 - m0) / s0; g1 = g1 / s0
         # --- residuals, robust weights, sigma
-        res = oz - a[om] - b[om] * (theta[op] + delta[op] * otau + g1 * dr)
+        if K:
+            xs = np.einsum("ij,ij->i", skill_x, sk[op])
+        res = oz - a[om] - b[om] * (theta[op] + delta[op] * otau + g1 * dr + xs)
         sigma2 = float(np.sum(ow * huber * res ** 2) / np.sum(ow * huber))
         k = 1.5 * math.sqrt(sigma2)
         huber = np.where(np.abs(res) <= k, 1.0, k / np.abs(res)) if robust else np.ones(len(res))
@@ -331,20 +436,26 @@ def fit(players, tgt, pinfo, mapinfo, obs, stats_obs, iters=60, boot_w=None, ver
             eo = theta[so] - (g0 + g1 * rating_f[so])
             tau_O2 = max(float(np.mean(eo ** 2 + vth[so])), 0.01)
         if trend:
-            vd = (P11 / det) / s0 ** 2
+            vd = (vd_raw if K else P11 / det) / s0 ** 2
             sd_ = Pw > 0
             tau_d2 = max(float(np.mean(delta[sd_] ** 2 + vd[sd_])), 0.001)
+        if K:
+            # only players whose scores actually vary on a skill inform its spread
+            for k in range(K):
+                inf = np.bincount(op, ow * skill_x[:, k] ** 2, P) > 2.0
+                if inf.sum() > 10:
+                    tau_s2[k] = max(float(np.mean(sk[inf, k] ** 2 + sk_sd[inf, k] ** 2)), 1e-4)
         if verbose and it % 10 == 0:
             print(f"it{it} sigma={math.sqrt(sigma2):.3f} tau_a={math.sqrt(tau_a2):.3f} tau_b={math.sqrt(tau_b2):.3f} "
                   f"tau_T={math.sqrt(tau_T2):.3f} tau_d={math.sqrt(tau_d2):.3f} tau_O={math.sqrt(tau_O2):.3f} cA={np.round(cA,3)} cB={np.round(cB,3)}")
     return dict(pids=pids, pidx=pidx, keys=keys, theta=theta, theta_sd=theta_sd, delta=delta, tau_d=math.sqrt(tau_d2), a=a, b=b,
                 sigma=math.sqrt(sigma2), cA=cA, cB=cB, cT=cT, g=(g0, g1), tau=dict(a=tau_a2, b=tau_b2, T=tau_T2, O=tau_O2),
-                info_p=Pw, info_m=S0, prior_shape=prior_shape, tv_rating=tv_rating, link=link, prior_mu=prior_mu, is_t=is_t, rating=rating, res=res, op=op, om=om)
+                info_p=Pw, info_m=S0, sk=sk, sk_sd=sk_sd, tau_s=np.sqrt(tau_s2), skill_x=skill_x, prior_shape=prior_shape, tv_rating=tv_rating, link=link, prior_mu=prior_mu, is_t=is_t, rating=rating, res=res, op=op, om=om)
 
 
 def export_snapshot(F, mapinfo, obs, path=None):
     """Small JSON with everything serve.py needs (no raw API cache)."""
-    path = path or (ROOT / "model" / "model.json")
+    path = path or (ROOT / "model" / ("model.json" if DATASET == "all" else f"model-{DATASET}.json"))
     path.parent.mkdir(exist_ok=True)
     cnt = defaultdict(int)
     for o in obs:
@@ -356,7 +467,7 @@ def export_snapshot(F, mapinfo, obs, path=None):
             maps[f"{mi['osu']}:{k[1]}"] = [round(float(F["a"][j]), 5), round(float(F["b"][j]), 5), cnt[k]]
     snap = {"cA": F["cA"].tolist(), "cB": F["cB"].tolist(), "sigma": F["sigma"],
             "tau": {k: float(v) for k, v in F["tau"].items()}, "g": [float(x) for x in F["g"]],
-            "stats_weight": STATS_WEIGHT, "maps": maps}
+            "stats_weight": STATS_WEIGHT, "dataset": DATASET, "maps": maps}
     path.write_text(json.dumps(snap, separators=(",", ":")), encoding="utf-8")
     return path
 

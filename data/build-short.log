@@ -1,0 +1,28 @@
+=== dataset recent6: Last 6 months
+4445 scores, 581 map versions, 33662 worldwide samples (529 maps)
+skill profiles: 581 map versions, 100% of scores covered
+it0 sigma=0.327 tau_a=0.564 tau_b=0.130 tau_T=2.216 tau_d=0.688 tau_O=2.189 cA=[ 0.569 -0.021 -0.012] cB=[0.028 0.004]
+it10 sigma=0.121 tau_a=0.122 tau_b=0.045 tau_T=0.746 tau_d=0.272 tau_O=0.798 cA=[ 0.916 -0.088 -0.   ] cB=[ 0.112 -0.006]
+it20 sigma=0.117 tau_a=0.122 tau_b=0.045 tau_T=0.734 tau_d=0.364 tau_O=0.873 cA=[ 0.925 -0.09  -0.   ] cB=[ 0.114 -0.006]
+it30 sigma=0.116 tau_a=0.122 tau_b=0.045 tau_T=0.737 tau_d=0.473 tau_O=0.887 cA=[ 0.925 -0.091 -0.   ] cB=[ 0.114 -0.006]
+it40 sigma=0.115 tau_a=0.122 tau_b=0.045 tau_T=0.737 tau_d=0.611 tau_O=0.893 cA=[ 0.925 -0.091  0.   ] cB=[ 0.114 -0.006]
+it50 sigma=0.114 tau_a=0.122 tau_b=0.045 tau_T=0.732 tau_d=0.783 tau_O=0.895 cA=[ 0.926 -0.091  0.   ] cB=[ 0.114 -0.006]
+bootstrap done
+skill stability across halves: {'jump': 0.562, 'flow': 0.328, 'precision': 0.19, 'long_stream': None, 'burst': 0.484, 'finger': 0.429, 'high_ar': None, 'low_ar': None, 'hd_low_ar': None, 'hd_jump': None, 'hd_flow': None, 'tech': 0.385}
+cv {'model': (np.float64(0.6846), 1379), 'no_skills': (np.float64(0.6309), 1379), 'logit_link': (0.6824, 1379), 'no_trend': (np.float64(0.6853), 1379), 'otr_before': (0.5946, 1379)}
+snapshot C:\Users\112\Desktop\projects\extremedetailedrankanalysis\model\model-recent6.json
+wrote C:\Users\112\Desktop\projects\extremedetailedrankanalysis\dashboard\data-recent6.json 394 KB
+=== dataset recent3: Last 3 months
+1715 scores, 345 map versions, 17782 worldwide samples (325 maps)
+skill profiles: 345 map versions, 100% of scores covered
+it0 sigma=0.297 tau_a=0.562 tau_b=0.127 tau_T=2.614 tau_d=0.769 tau_O=2.501 cA=[ 0.694 -0.023 -0.014] cB=[0.012 0.005]
+it10 sigma=0.094 tau_a=0.120 tau_b=0.045 tau_T=0.985 tau_d=0.252 tau_O=1.104 cA=[ 0.733 -0.06  -0.001] cB=[ 0.108 -0.004]
+it20 sigma=0.083 tau_a=0.118 tau_b=0.045 tau_T=0.983 tau_d=0.390 tau_O=1.088 cA=[ 0.745 -0.063 -0.001] cB=[ 0.113 -0.005]
+it30 sigma=0.079 tau_a=0.118 tau_b=0.045 tau_T=0.981 tau_d=0.615 tau_O=1.083 cA=[ 0.753 -0.064 -0.001] cB=[ 0.108 -0.005]
+it40 sigma=0.077 tau_a=0.119 tau_b=0.045 tau_T=0.976 tau_d=0.972 tau_O=1.078 cA=[ 0.757 -0.065 -0.001] cB=[ 0.106 -0.004]
+it50 sigma=0.076 tau_a=0.119 tau_b=0.045 tau_T=0.953 tau_d=1.607 tau_O=1.065 cA=[ 0.76  -0.066 -0.001] cB=[ 0.106 -0.005]
+bootstrap done
+skill stability across halves: {'jump': None, 'flow': 0.062, 'precision': None, 'long_stream': None, 'burst': None, 'finger': None, 'high_ar': None, 'low_ar': None, 'hd_low_ar': None, 'hd_jump': None, 'hd_flow': None, 'tech': None}
+cv {'model': (np.float64(0.6413), 683), 'no_skills': (np.float64(0.6047), 683), 'logit_link': (0.6471, 683), 'no_trend': (np.float64(0.6384), 683), 'otr_before': (0.5813, 683)}
+snapshot C:\Users\112\Desktop\projects\extremedetailedrankanalysis\model\model-recent3.json
+wrote C:\Users\112\Desktop\projects\extremedetailedrankanalysis\dashboard\data-recent3.json 275 KB

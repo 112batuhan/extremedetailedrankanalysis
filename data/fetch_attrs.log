@@ -1,0 +1,9 @@
+4573 map versions
+attrs 0/4573 calls=1
+attrs 100/4573 calls=101
+attrs 200/4573 calls=201
+attrs 300/4573 calls=301
+attrs 400/4573 calls=401
+attrs 500/4573 calls=501
+attrs 600/4573 calls=601
+stopped at 600/4573 to free the osu! request budget for .osu files; done (paused, resumable)

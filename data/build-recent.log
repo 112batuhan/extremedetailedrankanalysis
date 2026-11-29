@@ -1,0 +1,14 @@
+=== dataset recent: Last 12 months
+9493 scores, 1248 map versions, 77983 worldwide samples (1095 maps)
+skill profiles: 1240 map versions, 99% of scores covered
+it0 sigma=0.283 tau_a=0.535 tau_b=0.133 tau_T=1.946 tau_d=0.599 tau_O=1.889 cA=[ 0.427 -0.01  -0.01 ] cB=[ 0.069 -0.001]
+it10 sigma=0.129 tau_a=0.125 tau_b=0.045 tau_T=0.760 tau_d=0.252 tau_O=0.696 cA=[ 0.958 -0.091 -0.   ] cB=[ 0.122 -0.007]
+it20 sigma=0.130 tau_a=0.125 tau_b=0.045 tau_T=0.745 tau_d=0.255 tau_O=0.678 cA=[ 0.964 -0.092 -0.   ] cB=[ 0.12  -0.007]
+it30 sigma=0.130 tau_a=0.125 tau_b=0.045 tau_T=0.745 tau_d=0.251 tau_O=0.663 cA=[ 0.963 -0.092 -0.   ] cB=[ 0.12  -0.007]
+it40 sigma=0.131 tau_a=0.125 tau_b=0.045 tau_T=0.745 tau_d=0.247 tau_O=0.656 cA=[ 0.963 -0.091 -0.   ] cB=[ 0.12  -0.007]
+it50 sigma=0.131 tau_a=0.125 tau_b=0.045 tau_T=0.745 tau_d=0.242 tau_O=0.652 cA=[ 0.962 -0.091 -0.   ] cB=[ 0.12  -0.007]
+bootstrap done
+skill stability across halves: {'jump': 0.572, 'flow': 0.357, 'precision': 0.185, 'long_stream': None, 'burst': 0.436, 'finger': 0.503, 'high_ar': None, 'low_ar': None, 'hd_low_ar': None, 'hd_jump': 0.846, 'hd_flow': 0.708, 'tech': 0.368}
+cv {'model': (np.float64(0.6534), 2646), 'no_skills': (np.float64(0.6221), 2646), 'logit_link': (0.6618, 2646), 'no_trend': (np.float64(0.6512), 2646), 'otr_before': (0.5926, 2646)}
+snapshot C:\Users\112\Desktop\projects\extremedetailedrankanalysis\model\model-recent.json
+wrote C:\Users\112\Desktop\projects\extremedetailedrankanalysis\dashboard\data-recent.json 495 KB

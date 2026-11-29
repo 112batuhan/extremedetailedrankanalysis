@@ -15,7 +15,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Only what the server needs: code, the fitted model snapshot, the dashboard and the example pool.
-COPY api.py analyze.py serve.py ./
+COPY api.py analyze.py serve.py mapclass.py skills.py ./
+# tuned map-classifier settings (calibrate.py); the rest of data/ stays out
+COPY data/mapclass_params.json data/
 COPY model/ model/
 COPY dashboard/ dashboard/
 COPY pools/ pools/
