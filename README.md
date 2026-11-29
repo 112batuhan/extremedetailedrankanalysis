@@ -306,3 +306,16 @@ set use the star-rating curve. Players without matches get the pp estimate,
 and pp outside 7,000–20,000 is flagged as extrapolated. Rated players can be
 used by name in "Check a team". Cross-check: Raikouhou 4.78 (full model 4.88),
 Shinkiro 2.61 (2.86); the gap comes from the 40-match cap and no trend term.
+
+## Map library
+
+`dashboard/maps.html` lists every map version played in the fetched matches,
+one row per map and mods as played (NM and HD are separate rows because HD
+changes what a map tests). Each row carries the skills the classifier labels it
+with (feature at least +1 sd above a typical score, same features as the model),
+its pattern mix and the osu! community tags. The page reads
+`/api/maps?q=&skills=jump,burst&tags=streams&mods=HD,HDHR&sr_min=6&sr_max=7&sort=sr&dir=asc&offset=0&limit=50`:
+`q` matches name or ID, `skills` and `tags` must all match, `mods` matches any,
+and `sort` also accepts a skill name. The catalog is `model/maps.json`, written
+by `build.py` (all-matches dataset) or on its own with `python maplist.py`
+(cache only, no API calls).

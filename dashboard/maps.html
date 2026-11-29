@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map library · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="maps">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+  </div>
+  <a class="aux" href="maps.html" aria-current="page">Map library</a>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>Map library</h1>
+  <p class="lede">Every map version played in the fetched o!TR matches, labelled with the skills our classifier finds in its .osu file. A map is labelled with a skill when it tests that skill at least one standard deviation more than a typical tournament map. HD is listed separately from NM because it changes what a map tests.</p>
+  <p class="facts" id="facts" aria-live="polite"></p>
+</header>
+
+<form class="bar" id="filters" role="search" aria-label="Filter maps" onsubmit="return false">
+  <div class="wrap">
+    <div class="ctl grow"><label for="q">Map name or ID</label><input id="q" type="text" placeholder="Artist, title, difficulty or beatmap ID" autocomplete="off"></div>
+    <div class="ctl"><label for="tagIn">osu! tag</label>
+      <div class="row"><input id="tagIn" type="text" list="tagList" placeholder="e.g. streams/bursts" autocomplete="off"><button type="button" class="btn ghost" id="tagAdd">Add</button></div>
+      <datalist id="tagList"></datalist></div>
+    <div class="ctl"><label for="srMin">Star rating</label>
+      <div class="row"><input id="srMin" type="number" min="0" max="15" step="0.1" placeholder="min" aria-label="Minimum star rating"><span class="muted" aria-hidden="true">to</span><input id="srMax" type="number" min="0" max="15" step="0.1" placeholder="max" aria-label="Maximum star rating"></div></div>
+    <div class="ctl"><label>Mods</label><div class="seg" id="mods" role="group" aria-label="Mods (any selected)"></div></div>
+  </div>
+</form>
+
+<main class="wrap">
+<section aria-labelledby="sk-h" class="tight">
+  <div class="filt-head"><h2 id="sk-h">What the map tests</h2><span class="small muted">Select several to find maps that test all of them.</span></div>
+  <div class="skchips" id="skills" role="group" aria-labelledby="sk-h"></div>
+  <div class="active" id="active" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="res-h">
+  <div class="tools"><h2 id="res-h">Maps</h2><span class="small muted" id="count"></span>
+    <button type="button" class="btn ghost" id="reset" hidden>Clear all filters</button></div>
+  <div class="tablebox maps"><table id="tbl" class="pick">
+    <thead><tr>
+      <th data-k="title" scope="col">Map</th><th data-k="" scope="col">Mods</th><th data-k="sr" class="n" scope="col">★</th>
+      <th scope="col" data-k="skill" title="Select a skill to sort by it">Tests</th><th scope="col" data-k="">osu! tags</th>
+      <th data-k="n" class="n" scope="col">Scores</th><th data-k="players" class="n" scope="col">Players</th><th data-k="last" scope="col">Last played</th>
+    </tr></thead>
+    <tbody></tbody></table></div>
+  <div class="more"><button type="button" class="btn ghost" id="more" hidden>Show 50 more</button></div>
+</section>
+</main>
+<script src="maps.js"></script>
+</body>
+</html>

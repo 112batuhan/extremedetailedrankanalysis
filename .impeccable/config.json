@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-29T06:27:36.130Z",
+        "reason": "Claude: Inter is the incumbent body face on all six existing dashboard pages; maps.html reuses the shared app.css"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "dashboard/maps.html"
+        ],
+        "createdAt": "2026-11-29T06:27:36.215Z",
+        "reason": "Claude: L53 is the results table wrapper; its cells use the shared .42rem/.6rem (~7/10px) padding, same as every other dashboard table"
+      }
+    ]
+  }
+}

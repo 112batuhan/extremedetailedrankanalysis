@@ -1,6 +1,30 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {"name": "dashboard", "runtimeExecutable": "python", "runtimeArgs": ["serve.py"], "env": {"PORT": "8766", "PYTHONIOENCODING": "utf-8"}, "port": 8766}
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "serve.py"
+      ],
+      "env": {
+        "PORT": "8766",
+        "PYTHONIOENCODING": "utf-8"
+      },
+      "port": 8766
+    },
+    {
+      "name": "dashboard-maps",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "serve.py"
+      ],
+      "env": {
+        "PORT": "8767",
+        "PYTHONIOENCODING": "utf-8",
+        "OFFLINE": "1"
+      },
+      "port": 8767
+    }
   ]
 }

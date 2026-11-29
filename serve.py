@@ -4,7 +4,9 @@
 
 Serves dashboard/ and one API route:
     GET /api/map?id=<beatmap id or URL>&mods=<NM|HD|HR|DT|EZ|FL|HT|FM, combinable: HDHR>
-returns the map's expected-score curve (share = a + b * skill) and where it
+    GET /api/maps?q=&skills=&tags=&mods=&sr_min=&sr_max=&sort=&dir=&offset=&limit=
+searches the map catalog (model/maps.json, from maplist.py); see find_maps().
+/api/map returns the map's expected-score curve (share = a + b * skill) and where it
 came from:
     played  - played in the fetched o!TR matches: the map's own fitted curve
     samples - on o!TR with worldwide scores for these mods: curve fitted to them
@@ -70,6 +72,77 @@ hits = defaultdict(deque)
 MAX_MATCHES = int(os.environ.get("MAX_MATCHES", 40))  # most recent matches used per player
 for _ds, (_s, _) in MODELS.items():
     print(f"model {_ds} ready: {len(_s['maps'])} fitted map versions, sigma={_s['sigma']:.3f}", flush=True)
+
+
+# Map catalog (maplist.py): every played map version with the skills the classifier labels it as testing.
+_cat_p = ROOT / "model" / "maps.json"
+CATALOG = json.loads(_cat_p.read_text(encoding="utf-8")) if _cat_p.exists() else {"skills": {"names": [], "labels": []}, "maps": []}
+for _m in CATALOG["maps"]:   # search text, built once
+    _m["_q"] = f"{_m['title'] or ''} {_m['id']}".lower()
+    _m["_t"] = " ".join(_m["tags"]).lower()
+print(f"map catalog: {len(CATALOG['maps'])} map versions", flush=True)
+SORTS = {"n": lambda m: m["n"], "sr": lambda m: m["sr"], "title": lambda m: (m["title"] or "~").lower(),
+         "last": lambda m: m["last"], "len": lambda m: m["len"] or 0, "bpm": lambda m: m["bpm"] or 0,
+         "players": lambda m: m["players"]}
+
+
+def _list(q, k):
+    return [v.strip() for v in ",".join(q.get(k) or []).split(",") if v.strip()]
+
+
+def _num(q, k):
+    try:
+        return float((q.get(k) or [""])[0])
+    except ValueError:
+        return None
+
+
+def find_maps(q):
+    """Filter the catalog. Every filter narrows (AND), except mods, where any listed mod set matches.
+    q: name or beatmap ID (substring)    skills: classifier labels, e.g. jump,hd_flow (all must apply)
+    tags: osu! community tags, substring per tag (all must match)    mods: e.g. HD,HDHR (exact, any)
+    sr_min / sr_max: star rating with those mods    sort: n|sr|title|last|len|bpm|players|<skill>
+    dir: asc|desc    offset, limit (<= 200). Facets count the filtered set."""
+    names = CATALOG["skills"]["names"]
+    text = (q.get("q") or [""])[0].strip().lower()
+    want_sk = [names.index(k) for k in _list(q, "skills") if k in names]
+    want_tags = [t.lower() for t in _list(q, "tags")]
+    want_mods = {m.upper().replace("+", "") for m in _list(q, "mods")}
+    lo, hi = _num(q, "sr_min"), _num(q, "sr_max")
+    out = []
+    for m in CATALOG["maps"]:
+        if text and not all(w in m["_q"] for w in text.split()):
+            continue
+        if want_mods and m["mods"] not in want_mods:
+            continue
+        if lo is not None and m["sr"] < lo or hi is not None and m["sr"] > hi:
+            continue
+        if want_sk and not all(names[k] in m["skills"] for k in want_sk):
+            continue
+        if want_tags and not all(t in m["_t"] for t in want_tags):
+            continue
+        out.append(m)
+    sort = (q.get("sort") or ["n"])[0]
+    desc = (q.get("dir") or ["desc"])[0] != "asc"
+    if sort in names:
+        k = names.index(sort)
+        key = lambda m: m["x"][k] if m["x"] else (-99 if desc else 99)
+    else:
+        key = SORTS.get(sort, SORTS["n"])
+    out.sort(key=key, reverse=desc)
+    fac_sk, fac_mods, fac_tags = defaultdict(int), defaultdict(int), defaultdict(int)
+    for m in out:
+        for k in m["skills"]:
+            fac_sk[k] += 1
+        fac_mods[m["mods"]] += 1
+        for t in m["tags"]:
+            fac_tags[t] += 1
+    off = max(0, int(_num(q, "offset") or 0))
+    lim = min(200, max(1, int(_num(q, "limit") or 50)))
+    return {"total": len(out), "offset": off, "limit": lim, "skills": CATALOG["skills"],
+            "facets": {"skills": dict(fac_sk), "mods": dict(sorted(fac_mods.items(), key=lambda kv: -kv[1])),
+                       "tags": sorted(fac_tags.items(), key=lambda kv: -kv[1])[:60]},
+            "maps": [{k: v for k, v in m.items() if not k.startswith("_")} for m in out[off:off + lim]]}
 
 
 def parse_id(s):
@@ -307,6 +380,8 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/health":
             return self._json({"ok": True})
+        if u.path == "/api/maps":   # catalog search: in memory, no API calls, so no lookup cap
+            return self._json(find_maps(parse_qs(u.query)))
         if u.path == "/api/example":
             lines = (ROOT / "pools" / "otr26_finals.txt").read_text(encoding="utf-8").splitlines()
             pool = []

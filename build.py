@@ -13,6 +13,7 @@ import numpy as np
 
 import analyze as A
 import exp_cv
+import maplist as ML
 import par
 import skills as SK
 from api import ROOT
@@ -153,6 +154,9 @@ def build(ds):
     }
     out_path.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     print("snapshot", A.export_snapshot(F, mapinfo, obs))
+    if ds == "all":   # the map catalog behind maps.html / /api/maps
+        cat = ML.build_catalog(mapinfo, obs, matches, prof, out["model"]["skills"])
+        print("maps", ML.write(cat), len(cat["maps"]), "map versions")
     print("wrote", out_path, round(out_path.stat().st_size / 1024), "KB")
 
 
