@@ -317,6 +317,28 @@ When a third of the cap is worth more than the #1 player (a high K on the rank o
 hybrid formula), the cap no longer binds; the page says so and the fairest-K
 search skips those K.
 
+## Drafted teams, 3v3 (`draft3.html`)
+
+A second tournament format, with no cap and no player values: 48 players qualify
+on an individual qualifier. Seeds 1–16 are pot 1 and captain a team, 17–32 are
+pot 2, 33–48 are pot 3. Captains draft in two snake rounds: 1 → 16 from pot 3,
+then 16 → 1 from pot 2. A team is three players and all three play every map.
+
+The page runs the draft 200 times per setting and averages the runs. Two
+settings add randomness:
+
+| setting | what it does |
+|---|---|
+| Sign-ups | everyone in the pool (players with o!TR matches, or the TR top 1000) by default; lower it to draw a random list per draft |
+| Qualifier luck | a sign-up's qualifier result is their expected score on the pool plus noise: luck × the model's score noise (σ = 0.137) averaged over a 6-map qualifier. 0% seeds by skill alone; 100% is about ±56k per map |
+
+Captains take the strongest player left in the pot by expected score on the pool.
+Each team's number is its average map win against the other 15 teams in its
+draft. The page shows the average drift from 50%, map win by captain seed (with
+the same sign-ups under a skill-only qualifier as a dashed reference), which pot
+each sign-up lands in by strength rank, one simulated draft, and every player's
+qualify and pot odds.
+
 ## Map predictor (live)
 
 `python serve.py` serves the dashboard at http://localhost:8765 (`PORT` env to

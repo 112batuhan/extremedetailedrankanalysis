@@ -3,10 +3,12 @@
 // Formula pages: that formula's fairness, values, team checker and only the settings it depends on.
 (async function(){
 const PAGE = document.body.dataset.page || "overview";
-const FORM = PAGE==="overview" ? null : PAGE;
+// draft3.html: drafted 3v3 teams, no cap and no value formula
+const DRAFT = PAGE==="draft";
+const FORM = PAGE==="overview"||DRAFT ? null : PAGE;
 // Team size: 2 (the formula pages) or 3 (their "3" siblings, e.g. skillpp3.html). The value formulas are the
 // same; the cap, the equal cap team (cap/N each) and the skill-pp ceiling scale with N.
-const N = FORM && document.body.dataset.size==="3" ? 3 : 2;
+const N = (FORM && document.body.dataset.size==="3") || DRAFT ? 3 : 2;
 // Dataset switch (top bar): "all" = every cached match, "fixed" = fixed-roster
 // tournaments since 2025. Picked by ?data=, remembered per browser.
 const DSETS = [["all","All matches"],["recent","Last 12 months"],["recent6","Last 6 months"],["recent3","Last 3 months"],["fixed","Fixed rosters, 2025+"]];
@@ -985,6 +987,204 @@ function renderDraft(r,dr){
     (out.length?` Too expensive for any ${N===3?"two others":"other player"} on the list, so they can’t play at this cap: ${out.join(", ")}.`:"");
 }
 
+// =====================================================================  drafted teams, 3v3 (draft3.html)
+// No cap and no value formula. 48 players qualify on an individual qualifier: seeds 1–16 are pot 1 and captain a
+// team, 17–32 are pot 2, 33–48 pot 3. Captains draft in two snake rounds: 1 → 16 from pot 3, then 16 → 1 from pot 2.
+// A team is three players and all three play every map (3v3).
+// Two kinds of randomness, both set by the visitor:
+//  · who signs up: n players drawn at random from the pool (by default everyone in it), as in the cap pages' supply check
+//  · the qualifier: a sign-up's result is their expected score on the pool plus noise, luck × the model's score noise
+//    averaged over Q_MAPS maps. At 0% the 48 strongest sign-ups qualify in order; more luck lets weaker players in.
+// Captains take the strongest player left in the pot (expected score on the pool). Each setting runs DX_RUNS drafts,
+// and the same sign-up lists again with a qualifier that ranks by skill alone, as a reference.
+const DX_KEY="tsi.draftsim", DX_RUNS=200, Q_MAPS=6, QUAL=48, CAPS=16;
+const DX=Object.assign({pool:"m", n:null, luck:100}, store.get(DX_KEY,{}));
+let DX_VIEW=null, DLAST=null, dxTimer=null; // DX_VIEW: the run shown in the draft table (null = the typical one)
+const DXP={sort:"th", dir:-1};               // sort of the players table
+const dxPool=()=>DX.pool==="m"?P.filter(isMeas):P;
+const dxExtra=()=>DX.pool==="m"?P.filter(p=>!isMeas(p)):[];
+const dxMax=()=>dxPool().length+dxExtra().length;
+// n = null: everyone in the pool signs up (topped up with estimated players to at least QUAL)
+const dxN=()=>clamp(DX.n==null?dxPool().length:DX.n, QUAL, dxMax());
+const qSd=()=>DX.luck/100*M.sigma/Math.sqrt(Q_MAPS);
+function gauss(R){ let u=0; while(!u) u=R(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*R()); }
+// one draft from one sign-up list. ix: sign-ups (indices into the candidates), e: expected score on the pool,
+// sh: expected score per map, sd: qualifier noise
+function dxOnce(ix, e, sh, k, sd, R){
+  const seeds=ix.map(i=>({i, q:e[i]+(sd?sd*gauss(R):0)})).sort((a,b)=>b.q-a.q).slice(0,QUAL).map(x=>x.i);
+  const byE=(a,b)=>e[b]-e[a], p2=seeds.slice(CAPS,2*CAPS).sort(byE), p3=seeds.slice(2*CAPS).sort(byE);
+  const teams=seeds.slice(0,CAPS).map(c=>[c]);
+  for(let c=0;c<CAPS;c++) teams[c].push(p3.shift());
+  for(let c=CAPS-1;c>=0;c--) teams[c].push(p2.shift());
+  // a team's side on a map: the sum of its three expected scores
+  const side=teams.map(t=>{ const s=new Float64Array(k);
+    for(let m=0;m<k;m++) s[m]=sh[t[0]][m]+sh[t[1]][m]+sh[t[2]][m]; return s; });
+  const den=Math.sqrt(6)*M.sigma, w=teams.map(()=>new Float64Array(CAPS));
+  for(let i=0;i<CAPS;i++) for(let j=i+1;j<CAPS;j++){ let s=0; for(let m=0;m<k;m++) s+=Phi((side[i][m]-side[j][m])/den); w[i][j]=s/k; w[j][i]=1-s/k; }
+  const field=Array.from(w,r=>r.reduce((a,b)=>a+b,0)/(CAPS-1));
+  return {seeds, teams, w, field, drift:d3.mean(field,x=>Math.abs(x-.5))};
+}
+function dxSim(){
+  const pool=dxPool(), extra=dxExtra(), n=dxN(), cand=n>pool.length?pool.concat(extra):pool, whole=n>=cand.length;
+  const ms=poolMaps(), k=ms.length;
+  const sh=cand.map(p=>Float64Array.from(ms,m=>shareP(p,m))), e=sh.map(s=>s.reduce((a,b)=>a+b,0)/k);
+  const R=rng(20261130), RQ=rng(7), sd=qSd(), all=cand.map((_,i)=>i), runs=[], base=[]; let b0=null;
+  for(let r=0;r<DX_RUNS;r++){
+    const ix=whole?all:drawSignups(n,R,pool.length,extra.length);
+    runs.push(Object.assign(dxOnce(ix,e,sh,k,sd,RQ),{ix}));
+    base.push(whole?(b0||(b0=dxOnce(ix,e,sh,k,0,null))):dxOnce(ix,e,sh,k,0,null));
+  }
+  const bySeed=d3.range(CAPS).map(c=>{ const v=runs.map(x=>x.field[c]).sort(d3.ascending);
+    return {c, mean:d3.mean(v), p10:qtl(v,.1), p90:qtl(v,.9), base:d3.mean(base,x=>x.field[c])}; });
+  // where qualifiers come from: strength rank within their sign-up list (0 = the strongest sign-up)
+  const potAt=d3.range(n).map(()=>[0,0,0]), per=new Map(), weakest=[], ranges=[0,0,0,0], capRk=d3.range(CAPS).map(()=>0);
+  let inTop=0;
+  for(const run of runs){
+    const rk=new Map([...run.ix].sort((a,b)=>e[b]-e[a]).map((i,j)=>[i,j])); run.rk=rk;
+    for(const i of run.ix){ if(!per.has(i)) per.set(i,{p:cand[i], s:0, q:0, pot:[0,0,0], fw:0}); per.get(i).s++; }
+    run.seeds.forEach((i,s)=>{ const pot=s<CAPS?0:s<2*CAPS?1:2, r=rk.get(i), o=per.get(i);
+      potAt[r][pot]++; o.q++; o.pot[pot]++; if(r<QUAL) inTop++; ranges[r<QUAL?0:r<2*QUAL?1:r<4*QUAL?2:3]++; if(pot===0) capRk[s]+=r+1; });
+    run.teams.forEach((t,c)=>t.forEach(i=>per.get(i).fw+=run.field[c]));
+    weakest.push(d3.max(run.seeds,i=>rk.get(i))+1);
+  }
+  const med=qtl(runs.map(x=>x.drift).sort(d3.ascending),.5);
+  const typical=runs.reduce((bi,x,i)=>Math.abs(x.drift-med)<Math.abs(runs[bi].drift-med)?i:bi,0);
+  return {pool, extra:Math.max(0,n-pool.length), n, cand, sh, e, k, whole, runs, bySeed, potAt, per, typical,
+    drift:d3.mean(runs,x=>x.drift), baseDrift:d3.mean(base,x=>x.drift),
+    top16:d3.mean(runs,x=>x.w[0][CAPS-1]), inTop:inTop/DX_RUNS, weakMed:qtl(weakest.sort(d3.ascending),.5),
+    ranges:ranges.map(x=>x/DX_RUNS), capRk:capRk.map(x=>x/DX_RUNS)};
+}
+function initDraftSim(){
+  const pm=P.filter(isMeas).length;
+  $$("#dxPool button").forEach(b=>{ b.querySelector(".ct").textContent=fmt(b.dataset.s==="m"?pm:P.length);
+    b.onclick=()=>{ DX.pool=b.dataset.s; DX.n=null; DX_VIEW=null; syncDx(); scheduleDraftSim(); }; });
+  $("#dxN").oninput=e=>{ const v=+e.target.value; DX.n=v===dxPool().length?null:v; DX_VIEW=null; syncDx(); scheduleDraftSim(); };
+  $("#dxLuck").oninput=e=>{ DX.luck=+e.target.value; DX_VIEW=null; syncDx(); scheduleDraftSim(); };
+  $("#dxAnother").onclick=()=>{ if(!DLAST) return; let i; do i=Math.floor(Math.random()*DX_RUNS); while(i===(DX_VIEW??DLAST.typical)); DX_VIEW=i; renderDxTeams(DLAST); };
+  $("#dxTypical").onclick=()=>{ DX_VIEW=null; if(DLAST) renderDxTeams(DLAST); };
+  syncDx();
+}
+function syncDx(){
+  const np=dxPool().length, n=dxN(), est=Math.max(0,n-np), el=$("#dxN");
+  el.min=QUAL; el.max=dxMax(); el.value=n;
+  $("#dxNO").textContent=est?`${n} = ${np} + ${est} est.`:n===np?`all ${n}`:`${n} of ${np}`;
+  el.setAttribute("aria-valuetext",est?`${n} sign-ups, ${est} estimated from pp`:`${n} of ${np} sign up`);
+  // readout: the setting and the swing it puts on a qualifier result, average score per map (1 sd)
+  const sw=Math.round(qSd()*1e6/1000), lo=$("#dxLuckO");
+  $("#dxLuck").value=DX.luck; lo.innerHTML=DX.luck?`${DX.luck}% <span class="muted">· ±${sw}k</span>`:`0% <span class="muted">· by skill</span>`;
+  lo.title=DX.luck?`Each qualifier result swings by about ${sw}k per map (one standard deviation) on a ${Q_MAPS}-map qualifier`:"No luck: the strongest sign-ups qualify, in order";
+  $("#dxLuck").setAttribute("aria-valuetext",DX.luck?`${DX.luck}%, a ${sw}k swing per map`:"0%, qualifier by skill alone");
+  $$("#dxPool button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===DX.pool));
+  store.set(DX_KEY,DX);
+}
+function scheduleDraftSim(){ clearTimeout(dxTimer); dxTimer=setTimeout(renderDx,60); } // keeps slider drags smooth
+function renderDx(){ syncDx(); const r=dxSim(); DLAST=r; renderDxVerdict(r); renderDxCharts(r); renderDxTeams(r); renderDxPlayers(r); }
+const pct0 = x => Math.round(x*100)+"%";
+function renderDxVerdict(r){
+  const p1=x=>(x*100).toFixed(1), cls=r.drift<=.03?"ok":r.drift<=.08?"mid":"no", ty=r.runs[r.typical].field;
+  const s1=r.bySeed[0], s16=r.bySeed[CAPS-1], f1=x=>x<.05?null:x.toFixed(1);
+  const rg=[[`${QUAL+1}–${2*QUAL}`,r.ranges[1]],[`${2*QUAL+1}–${4*QUAL}`,r.ranges[2]],[`${4*QUAL+1} and below`,r.ranges[3]]].filter(x=>f1(x[1]));
+  $("#dxVerdict").innerHTML=`<div class="card vbox"><span class="small muted">How far a team sits from 50% against the field</span>
+    <div class="big">±${p1(r.drift)}<small>% on average</small></div>
+    <span><span class="pill ${cls}">${cls==="ok"?"even":cls==="mid"?"close":"uneven"}</span> <span class="small muted">${DX.luck?`±${p1(r.baseDrift)}% if the qualifier ranked by skill alone`:"qualifier ranks by skill alone"}</span></span>
+    <span class="small muted">Each team’s average map win against the other 15, over ${DX_RUNS} drafts. In a typical draft the best team wins ${pct0(d3.max(ty))} and the weakest ${pct0(d3.min(ty))}.</span></div>
+   <div class="card vbox"><span class="small muted">Seed 1’s team against seed 16’s</span>
+    <div class="big">${Math.round(r.top16*100)}<small>% of maps</small></div>
+    <span class="small ink2">Against the field, seed 1 wins ${pct0(s1.mean)} and seed 16 ${pct0(s16.mean)}.</span>
+    <span class="small muted">Seed 1 has the strongest captain and the first pick from pot 3. Seed 16 has the weakest captain but the first pick from pot 2.</span></div>
+   <div class="card vbox"><span class="small muted">Who qualifies</span>
+    <div class="big">${Math.round(r.inTop)}<small> of the ${QUAL} strongest sign-ups</small></div>
+    <span class="small ink2">The weakest qualifier is typically the #${r.weakMed} strongest of ${r.n} sign-ups.</span>
+    <span class="small muted">${rg.length?`Per draft, qualifiers from lower down the sign-up list: ${rg.map(([a,b])=>`${f1(b)} from #${a}`).join(", ")}.`:`Practically everyone who qualifies is among the ${QUAL} strongest sign-ups.`}</span></div>`;
+}
+function renderDxCharts(r){ dxSeedChart(r); dxQualChart(r); }
+function dxSeedChart(r){
+  const el=$("#dxSeed"); if(!el) return; el.innerHTML="";
+  const W=clamp(el.clientWidth||900,320,1120), H=300, m={l:44,r:16,t:16,b:36}, d=r.bySeed;
+  const x=d3.scaleBand().domain(d.map(v=>v.c)).range([m.l,W-m.r]).padding(.3);
+  const lo=Math.min(.5,d3.min(d,v=>Math.min(v.p10,v.base))), hi=Math.max(.5,d3.max(d,v=>Math.max(v.p90,v.base)));
+  const y=d3.scaleLinear().domain([lo-.03,hi+.03]).nice().range([H-m.b,m.t]), cx=c=>x(c)+x.bandwidth()/2;
+  const svg=d3.select(el).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%").attr("role","img")
+    .attr("aria-label",`Average map win against the field by captain seed: seed 1 ${pct0(d[0].mean)}, seed 16 ${pct0(d[CAPS-1].mean)}`);
+  svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).tickFormat(c=>c+1));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickFormat(d3.format(".0%")));
+  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-4).attr("text-anchor","middle").text("captain seed");
+  svg.append("line").attr("x1",m.l).attr("x2",W-m.r).attr("y1",y(.5)).attr("y2",y(.5)).attr("stroke","var(--ink-2)").attr("stroke-dasharray","5 4");
+  svg.append("text").attr("x",W-m.r-4).attr("y",y(.5)-6).attr("text-anchor","end").text("50%: an even team").style("fill","var(--ink)");
+  const bw=Math.min(x.bandwidth(),26);
+  svg.append("g").selectAll("rect").data(d).join("rect").attr("x",v=>cx(v.c)-bw/2).attr("width",bw).attr("y",v=>y(v.p90)).attr("height",v=>Math.max(2,y(v.p10)-y(v.p90)))
+    .attr("rx",3).attr("fill","var(--s1)").attr("fill-opacity",.2);
+  if(DX.luck) svg.append("path").attr("d",d3.line().x(v=>cx(v.c)).y(v=>y(v.base))(d)).attr("fill","none").attr("stroke","var(--ink-2)").attr("stroke-width",1.5).attr("stroke-dasharray","4 3");
+  svg.append("g").selectAll("circle").data(d).join("circle").attr("cx",v=>cx(v.c)).attr("cy",v=>y(v.mean)).attr("r",5).attr("fill","var(--s1)").attr("stroke","var(--surface)").attr("stroke-width",2);
+  svg.append("g").selectAll("rect").data(d).join("rect").attr("x",v=>x(v.c)-x.step()*x.paddingInner()/2).attr("width",x.step()).attr("y",m.t).attr("height",H-m.b-m.t).attr("fill","transparent")
+    .on("mousemove",(e,v)=>showTip(e,`<b>Seed ${v.c+1}</b><br>Against the field: ${pct0(v.mean)} of maps<br>Middle 80% of drafts: ${pct0(v.p10)}–${pct0(v.p90)}`+
+      (DX.luck?`<br>Qualifier by skill alone: ${pct0(v.base)}`:"")+`<br>Captain: typically the #${Math.round(r.capRk[v.c])} strongest sign-up`)).on("mouseleave",hideTip);
+  $("#dxSeedLegend").innerHTML=`<span><i class="sw" style="background:var(--s1)"></i>Average over ${DX_RUNS} drafts</span><span><i class="sw band"></i>Middle 80% of drafts</span>`+
+    (DX.luck?`<span><i class="sw dash"></i>Same sign-ups, qualifier by skill alone</span>`:"");
+}
+function dxQualChart(r){
+  const el=$("#dxQual"); if(!el) return; el.innerHTML="";
+  // up to the weakest sign-up who still qualifies in at least 1% of drafts, plus a little room
+  let last=QUAL; r.potAt.forEach((v,i)=>{ if(v[0]+v[1]+v[2]>=DX_RUNS*.01) last=Math.max(last,i+1); });
+  const xmax=Math.min(r.n, Math.ceil(last*1.1)+2);
+  const d=r.potAt.slice(0,xmax).map((v,i)=>({r:i+1, a:v[0]/DX_RUNS, b:v[1]/DX_RUNS, c:v[2]/DX_RUNS}));
+  // drawn as a 5-rank running mean so 200 drafts read as a curve, not as noise; the tooltip gives each rank's own numbers
+  const sm=d.map((v,i)=>{ const w=d.slice(Math.max(0,i-2),i+3); return {r:v.r, a:d3.mean(w,x=>x.a), b:d3.mean(w,x=>x.b), c:d3.mean(w,x=>x.c)}; });
+  const W=clamp(el.clientWidth||900,320,1120), H=280, m={l:44,r:16,t:16,b:36};
+  const x=d3.scaleLinear().domain([1,xmax]).range([m.l,W-m.r]), y=d3.scaleLinear().domain([0,1]).range([H-m.b,m.t]);
+  const svg=d3.select(el).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%").attr("role","img")
+    .attr("aria-label",`Chance of each pot by strength rank among ${r.n} sign-ups`);
+  svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
+  const ar=(y0,y1)=>d3.area().x(v=>x(v.r)).y0(v=>y(y0(v))).y1(v=>y(y1(v))).curve(d3.curveMonotoneX)(sm);
+  svg.append("path").attr("d",ar(()=>0,v=>v.a)).attr("class","pot-1");
+  svg.append("path").attr("d",ar(v=>v.a,v=>v.a+v.b)).attr("class","pot-2");
+  svg.append("path").attr("d",ar(v=>v.a+v.b,v=>v.a+v.b+v.c)).attr("class","pot-3");
+  // where the pots would split with no qualifier luck
+  let lastLab=-99; // labels drop out when they would touch the one before (narrow screens)
+  [CAPS,2*CAPS,QUAL].filter(v=>v<xmax).forEach(v=>{ svg.append("line").attr("x1",x(v+.5)).attr("x2",x(v+.5)).attr("y1",m.t).attr("y2",H-m.b).attr("stroke","var(--ink)").attr("stroke-opacity",.45).attr("stroke-dasharray","3 3");
+    if(x(v+.5)-lastLab<34) return; lastLab=x(v+.5);
+    svg.append("text").attr("x",x(v+.5)+4).attr("y",m.t+10).text("#"+v).style("fill","var(--ink)"); });
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(Math.min(10,Math.floor(W/80))).tickFormat(v=>"#"+v));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat(d3.format(".0%")));
+  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-4).attr("text-anchor","middle").text(`strength rank among the ${r.n} sign-ups`);
+  const hl=svg.append("line").attr("stroke","var(--ink-2)").attr("y1",m.t).attr("y2",H-m.b);
+  svg.append("rect").attr("x",m.l).attr("y",m.t).attr("width",W-m.l-m.r).attr("height",H-m.b-m.t).attr("fill","transparent")
+    .on("mousemove",e=>{ const v=d[clamp(Math.round(x.invert(d3.pointer(e)[0]))-1,0,d.length-1)]; hl.attr("x1",x(v.r)).attr("x2",x(v.r));
+      showTip(e,`<b>#${v.r} strongest sign-up</b><br>Pot 1, captain: ${pct0(v.a)}<br>Pot 2: ${pct0(v.b)}<br>Pot 3: ${pct0(v.c)}<br>Does not qualify: ${pct0(Math.max(0,1-v.a-v.b-v.c))}`); })
+    .on("mouseleave",()=>{ hideTip(); hl.attr("x1",-9).attr("x2",-9); });
+}
+function renderDxTeams(r){
+  const tb=$("#dxTeams tbody"); if(!tb) return;
+  const ix=DX_VIEW??r.typical, run=r.runs[ix], seedOf=new Map(run.seeds.map((x,s)=>[x,s]));
+  const cell=ci=>{ const p=r.cand[ci], s=seedOf.get(ci), rk=run.rk.get(ci);
+    return `<td><span class="dm">${p.u}</span>${isMeas(p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${rk>=QUAL?` <span class="luck" title="The #${rk+1} strongest of ${r.n} sign-ups, through as seed ${s+1} on qualifier luck">lucky</span>`:""}
+      <span class="mono small str" title="Global rank and pp">#${fmt(p.gr)} · ${fmt(p.pp)}pp</span> <span class="muted small mono" title="Qualifier seed">Q${s+1}</span></td>`; };
+  tb.innerHTML=run.teams.map((t,c)=>{
+    return `<tr><td class="n">${c+1}</td>${t.map(cell).join("")}<td class="n"><span class="pill ${winCls(run.field[c])}">${pct0(run.field[c])}</span></td></tr>`; }).join("");
+  const lucky=run.seeds.filter(i=>run.rk.get(i)>=QUAL).length;
+  $("#dxTeamsNote").textContent=`Draft ${ix+1} of ${DX_RUNS}${DX_VIEW==null?", a typical one: its spread from 50% is the median":""}. `+
+    `${r.whole?`Everyone in the pool signed up (${r.n})`:`${r.n} random sign-ups`}; ${lucky?`${lucky} qualified on luck from outside the ${QUAL} strongest`:`the ${QUAL} strongest qualified`}. `+
+    `Teams win ${pct0(d3.min(run.field))}–${pct0(d3.max(run.field))} of their maps against the rest.`;
+  $("#dxTypical").disabled=DX_VIEW==null;
+  // everyone signs up and the qualifier has no luck: all drafts are the same one
+  const same=r.whole&&!DX.luck, an=$("#dxAnother"); an.disabled=same;
+  an.title=same?"With no qualifier luck and everyone signing up, every draft is the same. Add luck or lower Sign-ups.":"";
+}
+function renderDxPlayers(r){
+  const tb=$("#dxPlayers tbody"); if(!tb) return;
+  const cols=[["u","Player"],["th","Skill",1],...(r.whole?[]:[["s","Signs up",1]]),["q","Qualifies",1],["p1","Pot 1",1],["p2","Pot 2",1],["p3","Pot 3",1],["fw","Team vs field",1]];
+  if(r.whole&&DXP.sort==="s") DXP.sort="th";
+  const rows=[...r.per.values()].filter(o=>o.q>0).map(o=>({p:o.p, u:o.p.u, th:o.p.th, s:o.s/DX_RUNS, q:o.q/o.s, p1:o.pot[0]/o.s, p2:o.pot[1]/o.s, p3:o.pot[2]/o.s, fw:o.fw/o.q}));
+  const k=DXP.sort; rows.sort((a,b)=>(typeof a[k]==="string"?a[k].localeCompare(b[k]):a[k]-b[k])*DXP.dir);
+  $("#dxPlayers thead tr").innerHTML=cols.map(([k2,h,n])=>`<th data-k="${k2}"${n?' class="n"':""}${k2===k?` aria-sort="${DXP.dir<0?"descending":"ascending"}"`:""}>${h}</th>`).join("");
+  $$("#dxPlayers thead th").forEach(th=>th.onclick=()=>{ const k2=th.dataset.k; if(DXP.sort===k2) DXP.dir*=-1; else { DXP.sort=k2; DXP.dir=k2==="u"?1:-1; } renderDxPlayers(r); });
+  const pc=x=>x<.005?`<span class="muted">–</span>`:pct0(x);
+  tb.innerHTML=rows.map(o=>`<tr><td>${o.u}${isMeas(o.p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}</td><td class="n">${o.th.toFixed(2)}</td>${r.whole?"":`<td class="n">${pct0(o.s)}</td>`}
+    <td class="n">${pc(o.q)}</td><td class="n">${pc(o.p1)}</td><td class="n">${pc(o.p2)}</td><td class="n">${pc(o.p3)}</td><td class="n"><span class="pill ${winCls(o.fw)}">${pct0(o.fw)}</span></td></tr>`).join("");
+  $("#dxPCount").textContent=`${rows.length} players qualify in at least one of the ${DX_RUNS} drafts`;
+}
+
 // ---------- wiring
 // The skill-pp explainer's figures, worked out for the loaded dataset at fixed reference settings
 // (20,000 cap, this dataset's typical pool level, c = 0, pp floor on), so they never go stale.
@@ -1020,6 +1220,7 @@ function renderSppRef(){
 function update(){
   AF=affine(S.K); save(); syncOut(); rowsComputed(); renderTable();
   if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderTeam(); scheduleSupply();} renderK();}
+  else if(DRAFT) scheduleDraftSim();
   else {renderRated(); renderMap(); if(S.sel) renderDetail();}
 }
 buildHead();
@@ -1028,6 +1229,8 @@ if(FORM){
   $("#plist").innerHTML=P.concat(RATED).map(p=>`<option value="${p.u}">`).join("");
   const rt=N===3?renderTeam3:renderTeam; ["#t1","#t2","#t3"].forEach(id=>{if($(id)) $(id).oninput=rt});
   if(N===3) init3(); else initSupply();
+} else if(DRAFT){
+  initDraftSim();
 } else {
   renderFacts(); initPredictor(); initRate(); renderPool(); renderPP(); renderTrust();
   fetch("/api/health").then(r=>r.ok?r.json():null).catch(()=>null).then(h=>{if(h&&h.ok) return;
@@ -1036,5 +1239,5 @@ if(FORM){
     $("#rateBtn").disabled=true;$("#rateU").disabled=true;$("#rateMsg").textContent="Rating players needs the dashboard server (python serve.py, or the hosted copy).";});
 }
 update();
-addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderMap();if(S.sel)renderDetail();if(FORM)renderSupply()},200)});
+addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderMap();if(S.sel)renderDetail();if(FORM)renderSupply();if(DRAFT&&DLAST)renderDxCharts(DLAST)},200)});
 })();

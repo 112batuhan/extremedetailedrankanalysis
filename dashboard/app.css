@@ -304,3 +304,29 @@ tr.detail:hover{background:transparent}
 /* a drafted player without o!TR matches: skill estimated from pp */
 #draft .est{font:600 .64rem/1 var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--warn);
   border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:999px;padding:.12rem .32rem;vertical-align:1px}
+
+/* drafted teams, 3v3 (draft3.html): pots share one colour code across the rules, charts and tables */
+.pot{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;vertical-align:-1px}
+.pot-1{background:var(--s2);fill:var(--s2)}
+.pot-2{background:var(--s1);fill:var(--s1)}
+.pot-3{background:var(--pt-muted);fill:var(--pt-muted)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;max-width:72ch;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.rules>div{display:grid;gap:.15rem;align-content:start;padding:.7rem .9rem;border-left:1px solid var(--line)}
+.rules>div:first-child{border-left:0}
+.rules dt{display:flex;align-items:center;gap:.45rem;font:600 .95rem var(--f-display)}
+.rules dd{margin:0;font-size:.86rem;color:var(--ink)}
+.rules dd.rd{color:var(--ink-2);font-size:.82rem}
+@media (max-width:560px){.rules{grid-template-columns:1fr}.rules>div{border-left:0;border-top:1px solid var(--line)}.rules>div:first-child{border-top:0}}
+#dxNO{min-width:8.2em;white-space:nowrap}
+#dxLuckO{min-width:7.4em;white-space:nowrap}
+#dxLuckO .muted{font-size:.8rem}
+.sw.band{border-radius:3px;background:color-mix(in srgb,var(--s1) 22%,transparent)}
+.sw.dash{width:16px;height:0;border-radius:0;border-top:2px dashed var(--ink-2)}
+#dxTeams th{cursor:default}
+#dxTeams td .dm,#dxPlayers td{color:var(--ink)}
+#dxTeams .est,#dxPlayers .est{font:600 .7rem/1 var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--warn);
+  border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:999px;padding:.12rem .32rem;vertical-align:1px}
+.luck{font:600 .7rem/1 var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
+  border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:.12rem .32rem;vertical-align:1px}
+#dxTeamsNote{max-width:72ch}
+#dxTeams .str{color:var(--ink-2)}
