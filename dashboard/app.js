@@ -700,12 +700,13 @@ function renderShapes(all,eq){
         return lo===hi?` About ${lo}% of maps for each of ${who}.`:` Across ${who}: ${lo}–${hi}% of maps.`})():""}</p>
     </article>`}).join("");
 }
+// a cell of a row-vs-column map-win table: blue favours the row team, orange the column team
+const h2hCell = (w, tip) => `<td class="n" style="background:color-mix(in srgb,var(${w>=.5?"--s1":"--s2"}) ${(Math.min(1,Math.abs(w-.5)/.3)*40).toFixed(0)}%,transparent)" title="${tip}">${(w*100).toFixed(0)}%</td>`;
 function renderH2H(all){
   const el=$("#h2h"); if(!el) return;
   const nm=r=>SHAPE[r.k].name(STAR3.u);
   const cell=(a,b)=>{ if(a===b) return `<td class="n diag">–</td>`; if(!a.legal||!b.legal) return `<td class="n muted">–</td>`;
-    const w=winT(a.team,b.team), t=Math.min(1,Math.abs(w-.5)/.3)*40;
-    return `<td class="n" style="background:color-mix(in srgb,var(${w>=.5?"--s1":"--s2"}) ${t.toFixed(0)}%,transparent)" title="${nm(a)} wins ${(w*100).toFixed(1)}% of maps against ${nm(b)}">${(w*100).toFixed(0)}%</td>`};
+    const w=winT(a.team,b.team); return h2hCell(w,`${nm(a)} wins ${(w*100).toFixed(1)}% of maps against ${nm(b)}`); };
   el.innerHTML=`<thead><tr><th scope="col">Row team vs</th>${all.map(r=>`<th scope="col" class="n">${nm(r)}</th>`).join("")}</tr></thead>
     <tbody>${all.map(a=>`<tr><th scope="row">${nm(a)}</th>${all.map(b=>cell(a,b)).join("")}</tr>`).join("")}</tbody>`;
 }
@@ -965,11 +966,24 @@ function renderDraft(r,dr){
   const avail=supMax(), whole=r.n>=avail, btn=$("#draftNew");
   if(btn){ btn.disabled=whole; btn.title=whole?`All ${avail} players sign up, so every list would be the same. Lower Sign-ups to draw different lists.`:""; }
   if($("#draftClear")) $("#draftClear").disabled=!DRAFTS.items.length;
+  renderDraftH2H(ts);
   const sig=ts.map(t=>t.map(m=>m.p.u).join("+")).join("|"), same=REROLLED&&sig===LAST_DRAFT_SIG; LAST_DRAFT_SIG=sig;
   $("#draftNote").textContent=(whole?`All ${avail} players sign up, so every list is the same: lower Sign-ups to draw different ones. `:"")+
     (same?`This new list drafts the same teams as the one before: the players who changed don’t make the best ${T}. `:"")+`${head} It makes ${count} near-cap team${count===1?"":"s"}; the best ${Math.min(T,ts.length)} are shown, lifted as close to the cap as the other sign-ups allow. ${fmt(list.length-used.size)} sign-ups are left without a team.`+
     (fw.length>1?` Teams win ${Math.round(d3.min(fw)*100)}–${Math.round(d3.max(fw)*100)}% of their maps against the rest of the field.`:"")+
     (out.length?` Too expensive for any ${N===3?"two others":"other player"} on the list, so they can’t play at this cap: ${out.join(", ")}.`:"");
+}
+// every team of the shown draft against every other, numbered as in the draft table
+function renderDraftH2H(ts){
+  const el=$("#draftH2H"), box=$("#draftH2HBox"); if(!el) return;
+  if(box) box.hidden=ts.length<2; if(ts.length<2){ el.innerHTML=""; return; }
+  const sides=ts.map(t=>t.map(m=>m.p)), who=i=>`team ${i+1} (${sides[i].map(p=>p.u).join(", ")})`;
+  const lead=i=>sides[i].reduce((a,b)=>b.th>a.th?b:a); // the team's strongest player names its row
+  const cell=(i,j)=>{ if(i===j) return `<td class="n diag">–</td>`; const w=winT(sides[i],sides[j]);
+    return h2hCell(w,`${who(i)} wins ${(w*100).toFixed(1)}% of maps against ${who(j)}`); };
+  const s=d3.range(ts.length);
+  el.innerHTML=`<thead><tr><th scope="col">Row team vs</th>${s.map(j=>`<th scope="col" class="n" title="${who(j)}">${j+1}</th>`).join("")}</tr></thead>
+    <tbody>${s.map(i=>`<tr><th scope="row" title="${who(i)}"><span class="muted mono">${i+1}</span> ${lead(i).u}</th>${s.map(j=>cell(i,j)).join("")}</tr>`).join("")}</tbody>`;
 }
 
 // =====================================================================  drafted teams, 3v3 (draft3.html)
@@ -1024,6 +1038,10 @@ function dxSim(){
     runs.push(Object.assign(dxOnce(ix,e,sh,k,sd,RQ),{ix}));
     base.push(whole?(b0||(b0=dxOnce(ix,e,sh,k,0,null))):dxOnce(ix,e,sh,k,0,null));
   }
+  // seed against seed: map win of row seed's team against column seed's, over the same runs
+  const h2h=d3.range(CAPS).map(i=>d3.range(CAPS).map(j=>{ if(i===j) return null;
+    const v=runs.map(x=>x.w[i][j]).sort(d3.ascending);
+    return {mean:d3.mean(v), p10:qtl(v,.1), p90:qtl(v,.9), base:d3.mean(base,x=>x.w[i][j])}; }));
   const bySeed=d3.range(CAPS).map(c=>{ const v=runs.map(x=>x.field[c]).sort(d3.ascending);
     return {c, mean:d3.mean(v), p10:qtl(v,.1), p90:qtl(v,.9), base:d3.mean(base,x=>x.field[c])}; });
   // where qualifiers come from: strength rank within their sign-up list (0 = the strongest sign-up)
@@ -1039,7 +1057,7 @@ function dxSim(){
   }
   const med=qtl(runs.map(x=>x.drift).sort(d3.ascending),.5);
   const typical=runs.reduce((bi,x,i)=>Math.abs(x.drift-med)<Math.abs(runs[bi].drift-med)?i:bi,0);
-  return {pool, extra:Math.max(0,n-pool.length), n, cand, sh, e, k, whole, runs, bySeed, potAt, per, typical,
+  return {pool, extra:Math.max(0,n-pool.length), n, cand, sh, e, k, whole, runs, bySeed, h2h, potAt, per, typical,
     drift:d3.mean(runs,x=>x.drift), baseDrift:d3.mean(base,x=>x.drift),
     top16:d3.mean(runs,x=>x.w[0][CAPS-1]), inTop:inTop/DX_RUNS, weakMed:qtl(weakest.sort(d3.ascending),.5),
     ranges:ranges.map(x=>x/DX_RUNS), capRk:capRk.map(x=>x/DX_RUNS)};
@@ -1089,7 +1107,17 @@ function renderDxVerdict(r){
     <span class="small ink2">The weakest qualifier is typically the #${r.weakMed} strongest of ${r.n} sign-ups.</span>
     <span class="small muted">${rg.length?`Per draft, qualifiers from lower down the sign-up list: ${rg.map(([a,b])=>`${f1(b)} from #${a}`).join(", ")}.`:`Practically everyone who qualifies is among the ${QUAL} strongest sign-ups.`}</span></div>`;
 }
-function renderDxCharts(r){ dxSeedChart(r); dxQualChart(r); }
+function renderDxCharts(r){ dxSeedChart(r); dxH2H(r); dxQualChart(r); }
+function dxH2H(r){ // the cap pages' "every shape against every other", by captain seed
+  const el=$("#dxH2H"); if(!el) return;
+  const cell=(i,j)=>{ const c=r.h2h[i][j]; if(!c) return `<td class="n diag">–</td>`;
+    const w=c.mean, tip=`Seed ${i+1}’s team wins ${(w*100).toFixed(1)}% of maps against seed ${j+1}’s, averaged over ${DX_RUNS} drafts. Middle 80% of drafts: ${pct0(c.p10)}–${pct0(c.p90)}.`+
+      (DX.luck?` Qualifier by skill alone: ${pct0(c.base)}.`:"");
+    return h2hCell(w,tip); };
+  const s=d3.range(CAPS);
+  el.innerHTML=`<thead><tr><th scope="col">Row seed vs</th>${s.map(j=>`<th scope="col" class="n">${j+1}</th>`).join("")}</tr></thead>
+    <tbody>${s.map(i=>`<tr><th scope="row">Seed ${i+1}</th>${s.map(j=>cell(i,j)).join("")}</tr>`).join("")}</tbody>`;
+}
 function dxSeedChart(r){
   const el=$("#dxSeed"); if(!el) return; el.innerHTML="";
   const W=clamp(el.clientWidth||900,320,1120), H=300, m={l:44,r:16,t:16,b:36}, d=r.bySeed;

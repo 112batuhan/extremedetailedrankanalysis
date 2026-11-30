@@ -273,12 +273,15 @@ tr.detail:hover{background:transparent}
 .mates .mono{font-size:.8rem;text-align:right}
 /* shape vs shape matrix */
 .tablebox.h2h{max-height:none}
-#h2h thead th{white-space:normal;min-width:7.5rem;vertical-align:bottom;line-height:1.3;cursor:default}
-#h2h thead th:first-child{min-width:10rem;position:sticky;left:0;z-index:2}
-#h2h tbody th{font:500 .84rem var(--f-body);text-align:left;color:var(--ink);background:var(--surface);position:sticky;left:0;z-index:1;border-bottom:1px solid var(--line)}
-#h2h td{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
-#h2h td.diag{color:var(--muted);background:var(--surface-2)}
-#h2h tbody tr:hover{background:transparent}
+.h2h table thead th{white-space:normal;min-width:7.5rem;vertical-align:bottom;line-height:1.3;cursor:default}
+.h2h table thead th:first-child{min-width:10rem;position:sticky;left:0;z-index:2}
+.h2h table tbody th{font:500 .84rem var(--f-body);text-align:left;color:var(--ink);background:var(--surface);position:sticky;left:0;z-index:1;border-bottom:1px solid var(--line)}
+.h2h table td{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.h2h table td.diag{color:var(--muted);background:var(--surface-2)}
+.h2h table tbody tr:hover{background:transparent}
+.h2h.seeds thead th{min-width:3rem;text-align:right}
+.h2h.seeds thead th:first-child{min-width:6.5rem;text-align:left}
+.h2h.seeds td.n{padding-inline:.45rem}
 @media (max-width:640px){.shapes-head{grid-template-columns:1fr}.shapes-head .ctl{grid-column:1;grid-row:auto}}
 
 /* floor rank readout */

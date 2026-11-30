@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How it works · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+<style>
+  /* method page only: a long read with a contents list and worked examples */
+  .toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:.2rem 1.4rem;margin:0;padding:0;list-style:none;counter-reset:toc}
+  .toc li{counter-increment:toc;font-size:.9rem}
+  .toc a{color:var(--ink-2);text-decoration:none;display:flex;gap:.5rem;padding:.2rem 0}
+  .toc a::before{content:counter(toc);font:500 .8rem var(--f-mono);color:var(--muted);min-width:1.4rem}
+  .toc a:hover{color:var(--ink)}
+  .step-n{font:500 .78rem var(--f-mono);color:var(--accent);letter-spacing:.04em}
+  .prose ul{margin:0;padding-left:1.2rem;display:grid;gap:.35rem}
+  .prose h3{margin-top:.4rem}
+  .eg{border:1px solid color-mix(in srgb,var(--s1) 28%,var(--line));background:color-mix(in srgb,var(--s1) 6%,transparent);border-radius:8px;padding:.7rem .9rem;display:grid;gap:.45rem}
+  .eg b.t{font:600 .72rem var(--f-body);letter-spacing:.07em;text-transform:uppercase;color:color-mix(in srgb,var(--s1) 78%,var(--ink))}
+  .note{border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));background:color-mix(in srgb,var(--warn) 8%,transparent);border-radius:8px;padding:.7rem .9rem}
+  .tablebox.flat{max-height:none}
+  .tablebox.flat td{white-space:normal;vertical-align:top}
+  .tablebox.flat thead th{cursor:default}
+  .tablebox.flat td.k{white-space:nowrap;font-weight:600}
+  section[id]{scroll-margin-top:5rem}
+  .v{font-family:var(--f-mono);font-size:.92em}
+  /* every section block spans the full column, so cards, tables and headings line up at one width */
+  main .prose, main .note, main p{max-width:none}
+  main section > *{width:100%}
+</style>
+</head>
+<body data-page="method">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+    <a href="draft3.html">Draft 3v3</a>
+  </div>
+  <a class="aux" href="maps.html">Map library</a>
+  <a class="aux" href="method.html" aria-current="page">How it works</a>
+</div></nav>
+
+<header class="wrap hero">
+  <p class="eyebrow">Method, for organisers and committees</p>
+  <h1>How skill-pp team values are calculated</h1>
+  <p class="lede">This page covers every step from a raw tournament score to “this team is legal under the cap, and this is how often it should win a map”. Each step gives its formula, says what the numbers mean and works through a real example. All numbers on this page are computed live from the <b data-dsfield="label">All matches</b> data (<span data-dsfield="desc">o!TR-verified matches from the last three years</span>).</p>
+  <p class="small muted">The worked examples use fixed reference settings so they don’t change with what you picked on other pages: a <span class="v" data-v="lvl">–</span>★ pool (the typical pool level in the data), floor rank #150,000, pp floor on, edge bend c = 0, a 20,000 cap for teams of two and a 30,000 cap for teams of three.</p>
+</header>
+
+<div class="bar" role="region" aria-label="Data used on this page">
+  <div class="wrap"><p class="hint" style="max-width:48ch">Switching the data recomputes every number on this page. The method stays the same.</p></div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="toc-h">
+  <div class="sec-head"><h2 id="toc-h">Contents</h2></div>
+  <ol class="toc">
+    <li><a href="#data">Where the data comes from</a></li>
+    <li><a href="#scale">One scale for every score</a></li>
+    <li><a href="#curves">Every map gets its own curve</a></li>
+    <li><a href="#patterns">What each map tests: map-based skills</a></li>
+    <li><a href="#skill">Each player’s skill</a></li>
+    <li><a href="#spp">Skill into skill-pp</a></li>
+    <li><a href="#floor">The pp floor</a></li>
+    <li><a href="#value">The value formula</a></li>
+    <li><a href="#cap">The cap and the ceiling</a></li>
+    <li><a href="#win">How often a team wins a map</a></li>
+    <li><a href="#fair">Checking the cap is fair</a></li>
+    <li><a href="#supply">Are there enough players?</a></li>
+    <li><a href="#trust">How well it works, and its limits</a></li>
+  </ol>
+</section>
+
+<!-- 1 -->
+<section id="data" aria-labelledby="data-h">
+  <div class="sec-head"><span class="step-n">STEP 1</span><h2 id="data-h">Where the data comes from, and what it is used for</h2>
+  <p class="ink2">Everything comes from two public APIs: <b>osu!</b> (the official osu! API v2) and <b>o!TR</b> (osu! Tournament Rating, which collects and verifies tournament match lobbies). Nothing is entered by hand.</p></div>
+  <div class="tablebox flat"><table>
+    <thead><tr><th>Source</th><th>What we take</th><th>What it is used for</th></tr></thead>
+    <tbody>
+      <tr><td class="k">osu! ranking</td><td>The top <span class="v" data-v="nPlayers">1,000</span> players of the Turkish performance ranking: pp, global rank, accuracy.</td><td>Who is in the analysis. pp and accuracy set each player’s starting estimate (step 5) and are the fallback for players with no tournament data. Global rank turns into pp for teammates outside the data.</td></tr>
+      <tr><td class="k">o!TR player stats</td><td>For every Turkish player on o!TR (<span class="v" data-v="onOtr">–</span> of them), the list of rated matches in the window.</td><td>Finds the tournament matches to download. Turkish players’ own o!TR ratings are <b>not</b> used for their skill.</td></tr>
+      <tr><td class="k">o!TR matches</td><td><span class="v" data-v="matches">–</span> matches from <span class="v" data-v="tours">–</span> tournaments: every game, map, mods and individual score, and who played.</td><td>The core evidence. Only osu! standard, ScoreV2, o!TR-verified games count. Scores under 1% of max (disconnects, no-plays) are dropped. That leaves <span class="v" data-v="scores">–</span> scores, <span class="v" data-v="scoresTr">–</span> of them by Turkish players.</td></tr>
+      <tr><td class="k">o!TR opponents</td><td>The o!TR rating of each of the <span class="v" data-v="opp">–</span> non-Turkish opponents, as it stood right before each match.</td><td>Links tournaments together: a Turkish player who beats a known-strength opponent learns something even if they never met another Turkish player (step 5).</td></tr>
+      <tr><td class="k">o!TR tournaments</td><td>Each tournament’s mappool, with star rating per mod.</td><td>The star rating of each map version, used as the starting point for each map’s curve (step 3).</td></tr>
+      <tr><td class="k">o!TR beatmap stats</td><td>Worldwide tournament scores on each map, each tagged with the scorer’s o!TR rating: <span class="v" data-v="stats">–</span> samples on <span class="v" data-v="statsMaps">–</span> maps.</td><td>Pins down how hard each map is, far better than our own few scores could. Used for map curves only, never for a player’s skill.</td></tr>
+      <tr><td class="k">osu! match history</td><td>Raw multiplayer lobby events.</td><td>A fallback for verified o!TR games that have no scores stored.</td></tr>
+      <tr><td class="k">.osu beatmap files</td><td>The beatmap file of every map version played (<span class="v" data-v="profiled">–</span> profiled).</td><td>Reads what each map tests: jumps, flow, streams, bursts, finger control, tech, AR and CS (step 4).</td></tr>
+      <tr><td class="k">osu! voted tags</td><td>Community-voted tags such as “streams” or “tech” on ranked maps.</td><td>Only an outside check of the map reader (step 4). Not used in any value.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="card prose">
+    <p><b>Time window.</b> <span data-dsfield="desc">The last three years</span>. Every score is weighted <code>0.5<sup>age / half-life</sup></code>, so a match a year old counts half as much as one from today (step 5).</p>
+    <p><b>What “measured” means.</b> <span class="v" data-v="measured">–</span> Turkish players have scores in these matches and are <i>measured</i>. The other <span class="v" data-v="unmeasured">–</span> are <i>estimated</i> from players with similar pp and accuracy.</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="scale" aria-labelledby="scale-h">
+  <div class="sec-head"><span class="step-n">STEP 2</span><h2 id="scale-h">One scale for every score</h2>
+  <p class="ink2">Mods change the maximum possible score, so each score is turned into a share of the maximum.</p></div>
+  <div class="card prose">
+    <span class="formula">share = score ÷ (1,000,000 × mod multiplier)
+multipliers: HD 1.06 · HR 1.10 · DT 1.20 · FL 1.12 · EZ 0.5 (combined by multiplying)</span>
+    <div class="eg"><b class="t">Example</b><p>900,000 on HR: 900,000 ÷ 1,100,000 = <b>0.818</b>. 900,000 on HDHR: 900,000 ÷ (1,000,000 × 1.06 × 1.10) = <b>0.772</b>.</p></div>
+    <p>Scores stay on this plain share scale rather than being transformed, because a 2v2 or 3v3 map is decided by the raw <i>sum</i> of scores. Plain shares add up exactly the way the match does.</p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="curves" aria-labelledby="curves-h">
+  <div class="sec-head"><span class="step-n">STEP 3</span><h2 id="curves-h">Every map gets its own curve</h2>
+  <p class="ink2">The same skill scores very differently on different maps. Instead of trusting star rating, the model learns how each map actually played.</p></div>
+  <div class="card prose">
+    <p>For player <i>p</i> on map version <i>m</i> (a beatmap plus its difficulty mods, so a map on HR and the same map on DT are different versions):</p>
+    <span class="formula">expected share = a<sub>m</sub> + b<sub>m</sub> × skill<sub>p</sub>
+actual share   = expected share + random noise (sd σ = <span data-v="sigma">–</span>)</span>
+    <ul>
+      <li><b>a<sub>m</sub>, easiness:</b> what an average player (skill 0) is expected to score on the map. High on an easy map, low on a brutal one.</li>
+      <li><b>b<sub>m</sub>, discrimination:</b> how many share points one unit of skill is worth on the map. On a hard map a small skill gap is a big score gap; on a farm map everyone is squeezed near the top and skill barely shows.</li>
+    </ul>
+    <h3>Typical curves by star rating</h3>
+    <p>Across all maps, a and b follow star rating on average:</p>
+    <span class="formula">a(SR) = <span data-v="cA0">–</span> + <span data-v="cA1">–</span>·SR − <span data-v="cA2">–</span>·SR²
+b(SR) = <span data-v="cB0">–</span> − <span data-v="cB1">–</span>·SR</span>
+    <div class="eg"><b class="t">Example: the same players on an easier and a harder map</b>
+      <p>Expected NM score for a typical map at each star rating. Skill 0 is the average of the Turkish top 300; skill +3 is among the very best Turkish players.</p>
+      <div class="tablebox flat" style="background:var(--surface)"><table id="curveTbl"></table></div>
+      <p class="small ink2" id="curveNote"></p></div>
+    <h3>Maps with few scores lean on their star rating</h3>
+    <p>Most tournament maps were played only a handful of times in these matches. Fitting a curve from 4 scores would be noise, so each map’s a and b start from the typical curve for its star rating. They move away from it only as far as the scores on that map justify:</p>
+    <span class="formula">a<sub>m</sub> ~ Normal( a(SR), τ<sub>a</sub>² )      b<sub>m</sub> ~ Normal( b(SR), τ<sub>b</sub>² )</span>
+    <p>τ (“how much real maps differ from their star rating”) is learned from the heavily played maps. A map with 3 scores is treated almost exactly as a typical map of its star rating. A map with 300 scores gets its own curve. Everything in between is a weighted blend.</p>
+    <h3>Worldwide scores firm up the curves</h3>
+    <p>o!TR’s beatmap stats add worldwide tournament scores on the same map, each tagged with the scorer’s o!TR rating. They go in as extra observations, at most 150 per map, each worth 0.35 of one of our scores (the players are anonymous, and rating is only a stand-in for skill). That often gives a map 10–50 times more scores than our own matches have, so its curve is much more reliable. These samples shape <i>map</i> curves only. They never decide a player’s skill.</p>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="patterns" aria-labelledby="pat-h">
+  <div class="sec-head"><span class="step-n">STEP 4</span><h2 id="pat-h">What each map tests: map-based skills</h2>
+  <p class="ink2">Overall skill isn’t the whole story. A stream specialist scores above their level on stream maps and below it on jump maps. The model reads every map file to see what the map tests, then learns each player’s strengths and weaknesses on top of their overall skill.</p></div>
+  <div class="card prose">
+    <h3>Reading a map</h3>
+    <p>Each <code>.osu</code> file is read note by note, in <b>real time and real distance after mods</b>: milliseconds between notes after DT/HT speed-up, and cursor distance in circle sizes after HR/EZ shrink or grow the circles. BPM and snap divisors are never used, because they are often misleading (a 1/4 at 120 BPM and a 1/8 at 240 BPM are the same thing).</p>
+    <p>Every move from one note to the next gets a label:</p>
+    <ul>
+      <li><b>Tapping run:</b> notes at most 105 ms apart that are close together, or spaced but still moving in one direction (spaced streams). Runs of 24+ notes, or streaming kept up across a ±15-second stretch, are <b>long streams</b>; runs of 5–16 notes are <b>bursts</b>; in between counts partly as each.</li>
+      <li><b>Aim move:</b> any other real movement. The angle at the middle note separates <b>jump aim</b> (sharp, back-and-forth, under 100°) from <b>flow aim</b> (wide, continuing, over 135°); in between is split.</li>
+      <li><b>Finger control:</b> fast tapping (160 ms gaps or less) where the gap changes by more than 30% from one note to the next.</li>
+      <li><b>Tech:</b> unusual slider work only: slider velocity well above the map’s own median, complex curves and repeats, sliders ending in fast rhythm, and slider-velocity changes. Ordinary sliders add nothing.</li>
+    </ul>
+    <p>A map is judged by its <b>hardest stretches</b>, not its average. It is cut into 5-second windows and each pattern’s load is put on a common scale (the 90th-percentile window across all maps = 1). A map’s score for a pattern is how hard its own hardest windows for that pattern are. A map with one brutal stream section counts as a stream map even if the rest is easy.</p>
+    <h3>The 12 skills</h3>
+    <p>Six come from the patterns above. Six more come from map settings and the player’s own mods:</p>
+    <div class="tablebox flat"><table id="skillTbl"></table></div>
+    <p class="small muted">The last column is how much players typically differ on that skill, in score points on a map that clearly tests it (1.5 standard deviations above a typical map for that skill) at the reference pool level. Skills where players hardly differ are shrunk close to zero automatically.</p>
+    <h3>How it enters the model</h3>
+    <p>Every map version gets 12 numbers x<sub>1</sub>…x<sub>12</sub>, one per skill, each standardised over all scores (0 = a typical map, +1 = one standard deviation more of that pattern than usual). Each player gets 12 adjustments s<sub>1</sub>…s<sub>12</sub>. The player’s effective skill on that map is:</p>
+    <span class="formula">skill on map m = skill<sub>p</sub> + x<sub>1</sub>·s<sub>p,1</sub> + x<sub>2</sub>·s<sub>p,2</sub> + … + x<sub>12</sub>·s<sub>p,12</sub>
+expected share  = a<sub>m</sub> + b<sub>m</sub> × (skill on map m)</span>
+    <p>On a typical map (all x near 0) only overall skill matters. On a heavy stream map, a strong stream player’s positive s for long streams lifts their expected score.</p>
+    <p><b>Shrinkage keeps it honest.</b> Each adjustment starts at 0 with a spread τ<sub>k</sub> that is learned from the data: <code>s<sub>p,k</sub> ~ Normal(0, τ<sub>k</sub>²)</code>. A player needs many scores on maps that clearly test a skill before their adjustment moves far from 0, and a skill on which players don’t really differ gets a small τ that pulls everyone toward 0.</p>
+    <div class="eg"><b class="t">Example</b><p id="skEg"></p></div>
+    <h3>What it changes in team values</h3>
+    <p>Skill-pp values use the <b>overall</b> skill only, so a player’s value is the same whatever the mappool. The map-based skills still matter in two ways:</p>
+    <ul>
+      <li><b>Cleaner overall skill.</b> A specialist who mostly played maps that suit them isn’t over-rated: those scores are read as “strong on streams”, not “strong overall”.</li>
+      <li><b>Real mappools.</b> When a mappool is loaded (“Mappool” in the settings bar), every expected score and map win uses each player’s skill on each map, including their adjustments.</li>
+    </ul>
+    <h3>Checks</h3>
+    <ul>
+      <li><b>Against voted tags:</b> on ranked maps the community has tagged, the map reader agrees with the tags at a mean AUC of 0.749 on held-out maps (jump 0.86, bursts 0.81, tech 0.78, finger 0.72, long streams 0.71, flow 0.61). 0.5 is a coin flip and 1.0 is perfect.</li>
+      <li><b>Against scores:</b> predicting game winners in matches the model never saw: <span class="v" data-v="cvSk">–</span> with skills, <span class="v" data-v="cvNoSk">–</span> without. The gain is mostly for specialists: their held-out score error drops about 4.6%, all-rounders’ about 0.3%.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="skill" aria-labelledby="skill-h">
+  <div class="sec-head"><span class="step-n">STEP 5</span><h2 id="skill-h">Each player’s skill</h2>
+  <p class="ink2">With map curves in place, a player’s skill is the number that best explains all their scores at once.</p></div>
+  <div class="card prose">
+    <span class="formula">share = a<sub>m</sub> + b<sub>m</sub> × ( skill<sub>p</sub> + trend<sub>p</sub> × t + map-skill adjustments ) + noise</span>
+    <ul>
+      <li><b>Scale.</b> Skill is set so the Turkish top 300 average 0 with a spread of 1. That anchor stays fixed when more players are added.</li>
+      <li><b>Starting estimate from pp.</b> Before any scores, a Turkish player’s skill is expected to follow their pp and accuracy:
+        <span class="formula" style="margin-top:.4rem">skill ~ Normal( c0 + c1·(pp ÷ 1000) + c2·accuracy , τ² )
+c0 = <span data-v="c0">–</span>   c1 = <span data-v="c1">–</span>   c2 = <span data-v="c2">–</span>   τ = <span data-v="tauT">–</span></span>
+        A player with 5 maps is pulled strongly toward this. A player with 400 maps is almost entirely their own data. A player with no matches gets exactly this estimate, with a wide range.</li>
+      <li><b>Recency.</b> Scores are weighted <code>0.5<sup>age / half-life</sup></code>. On top of that, each player has a yearly trend t (shrunk toward 0), so old matches read as “they were weaker or stronger then” instead of dragging today’s number.</li>
+      <li><b>Opponents.</b> Every opponent is rated too. Their skill follows their o!TR rating right before each match (no look-ahead). Opponents tie different tournaments together.</li>
+      <li><b>Throws and disconnects.</b> Scores far from expectation are softened (Huber weights), so one bad map can’t dominate.</li>
+      <li><b>Fitting.</b> Map curves given player skills, then player skills given map curves, then the priors and spreads (τ) again, repeated until nothing changes.</li>
+    </ul>
+    <div class="eg"><b class="t">Example</b><p id="skillEg"></p></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="spp" aria-labelledby="spp-h">
+  <div class="sec-head"><span class="step-n">STEP 6</span><h2 id="spp-h">Turning skill into skill-pp</h2>
+  <p class="ink2">Skill numbers like 2.9 or −0.3 mean nothing to players. Skill-pp turns them back into pp: “this player scores like a typical player with X pp”.</p></div>
+  <div class="card prose">
+    <p>Run the pp line from step 5 backwards, at average accuracy (<span class="v" data-v="acc">–</span>%):</p>
+    <span class="formula">skill-pp = 1000 × ( skill − c0 − c2 × <span data-v="acc2">–</span> ) ÷ c1</span>
+    <div class="eg"><b class="t">Example</b><p id="sppEg"></p></div>
+    <p><b>Players without a measured skill</b> use their own pp. <b>Players outside the Turkish top 1000</b> (typical low-ranked teammates) get the pp that goes with their global rank:</p>
+    <span class="formula">pp(rank) = <span data-v="pr0">–</span> − <span data-v="pr1">–</span> × ln(rank)        e.g. #150,000 → <span data-v="ppFloor">–</span>pp</span>
+  </div>
+</section>
+
+<!-- 7 -->
+<section id="floor" aria-labelledby="floor-h">
+  <div class="sec-head"><span class="step-n">STEP 7</span><h2 id="floor-h">The pp floor</h2></div>
+  <div class="card prose">
+    <span class="formula">skill-pp = max( skill-pp , own pp )</span>
+    <p>Tournament results can raise a player’s value but never push it below their own pp. Without it, a player could be cheaper than their pp just because of a few bad tournaments, and teams could look for under-rated players to fit under the cap. <span data-v="floorN">–</span> of the <span data-v="measured2">–</span> measured players are floored today.</p>
+    <div class="eg"><b class="t">Example</b><p id="floorEg"></p></div>
+    <p class="small muted">The cost: a floored player’s team is a little weaker than its value says. The setting can be turned off on the formula pages.</p>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="value" aria-labelledby="value-h">
+  <div class="sec-head"><span class="step-n">STEP 8</span><h2 id="value-h">The value formula</h2></div>
+  <div class="card prose">
+    <span class="formula">value = 0.75 × skill-pp + 2400</span>
+    <p><b>Why a straight line is fair.</b> Three facts chain together:</p>
+    <ul>
+      <li>Expected score is a straight line in skill: <code>a + b × skill</code> (step 3).</li>
+      <li>Skill is a straight line in pp (step 5), so skill-pp is a straight line in skill.</li>
+      <li>So value is a straight line in expected score.</li>
+    </ul>
+    <p>That means a team’s total value tracks its total expected score: <b>two teams with the same total value have the same expected team score on every map</b>, however the value is split between players. No constant needs tuning to get this.</p>
+    <p><b>Why 0.75 and 2400.</b> They don’t affect fairness; any straight line would be equally fair. They only decide what a cap number means. These two were picked so a 20,000 cap means two players of about <span class="v" data-v="eqPP">–</span>pp each (about #<span data-v="eqRank">–</span> global), close to the old rank formula.</p>
+    <div class="eg"><b class="t">Example</b><p id="valueEg"></p></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section id="cap" aria-labelledby="cap-h">
+  <div class="sec-head"><span class="step-n">STEP 9</span><h2 id="cap-h">The cap and the ceiling</h2></div>
+  <div class="card prose">
+    <span class="formula">a team is legal when:  sum of its players’ values ≤ cap
+no single value is above:  cap − (team size − 1) × value(floor rank)</span>
+    <p>The weakest teammate a team may register is the <b>floor rank</b>, #150,000 (<span class="v" data-v="ppFloor2">–</span>pp, value <span class="v" data-v="vFloor">–</span>). Without a ceiling, the strongest players would be worth more than the cap minus even the weakest partner, and they couldn’t register at all. So their value is cut to whatever leaves room for floor-rank teammates.</p>
+    <div class="tablebox flat"><table id="capTbl"></table></div>
+    <p>The ceiling is the <b>only</b> source of unfairness left in the formula: a capped star is stronger than their value says. No formula can fix that while letting them play, because even with the weakest legal partner their team outscores two cap-level players. The fixes are a higher cap or a multiplier on that player’s scores, both shown on the Skill-pp page.</p>
+  </div>
+</section>
+
+<!-- 10 -->
+<section id="win" aria-labelledby="win-h">
+  <div class="sec-head"><span class="step-n">STEP 10</span><h2 id="win-h">How often a team wins a map</h2>
+  <p class="ink2">Every team check on the site comes down to one number: the share of maps a team is expected to win.</p></div>
+  <div class="card prose">
+    <p>On each map, each player’s expected share comes from step 3 (with step 4’s adjustments on a real mappool). A team’s expected total is the sum. Each individual score carries random noise σ = <span class="v" data-v="sigma2">–</span>, and a team of N against a team of N puts 2N noisy scores on the map, so:</p>
+    <span class="formula">P(team A wins the map) = Φ( (sum of A’s expected shares − sum of B’s) ÷ (σ × √(2N)) )</span>
+    <p>Φ is the standard bell curve: Φ(0) = 50%, Φ(0.5) = 69%, Φ(1) = 84%. The site averages this over the maps in the pool. With “Star level” selected, the pool is five typical maps at the pool level, −0.6, −0.3, 0, +0.3 and +0.6★.</p>
+    <div class="eg"><b class="t">Example 1: a value that fits, a fair team</b><p id="winEg1"></p></div>
+    <div class="eg"><b class="t">Example 2: a capped star, 2 players</b><p id="winEg2"></p></div>
+    <div class="eg"><b class="t">Example 3: the same star, 3 players</b><p id="winEg3"></p></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section id="fair" aria-labelledby="fair-h">
+  <div class="sec-head"><span class="step-n">STEP 11</span><h2 id="fair-h">Checking the cap is fair: drift</h2></div>
+  <div class="card prose">
+    <p>Teams can spend the cap in very different ways. Each way is played against N equal players worth cap ÷ N each, and its distance from 50% is measured:</p>
+    <span class="formula">drift = average of | map win − 50% |</span>
+    <ul>
+      <li><b>Teams of two:</b> each of the 20 strongest measured players plus the strongest partner the cap allows.</li>
+      <li><b>Teams of three:</b> five shapes: star + 2 equal, star + high + low, 3 equal (the reference team), 2 equal high + 1 low, and high/mid/low. The star shapes are averaged over the 20 strongest measured players.</li>
+    </ul>
+    <p>A perfect cap has drift 0%. With skill-pp, the only drift comes from capped stars (step 9) and floored players (step 7). Opposing teammates and cap-level opponents are typical players for their global rank.</p>
+  </div>
+</section>
+
+<!-- 12 -->
+<section id="supply" aria-labelledby="sup-h">
+  <div class="sec-head"><span class="step-n">STEP 12</span><h2 id="sup-h">Are there enough players for the cap?</h2></div>
+  <div class="card prose">
+    <p>A higher cap is fairer, but a team only counts if its value lands near the cap. The formula pages build teams from the Turkish players to see how many such teams are possible:</p>
+    <ol class="steps">
+      <li>Sort the sign-ups by value.</li>
+      <li>The strongest player left takes the <b>cheapest</b> teammate (or pair of teammates) that brings the team within the tolerance below the cap (default 5%). If nobody fits under the cap, that player sits out. Repeat until no more teams can form.</li>
+      <li>Keep the number of teams wanted (default 16). Then, weakest team first, swap in unused players wherever it lifts a team closer to the cap without going over.</li>
+      <li>Repeat for 200 random sign-up lists and report how many teams usually form.</li>
+    </ol>
+    <p class="small muted">This is about the most an organiser could build. Teams that form on their own usually land fewer. Players outside the Turkish top 1000 aren’t in the data, so the cheapest teammate here is about TR #1000.</p>
+  </div>
+</section>
+
+<!-- 13 -->
+<section id="trust" aria-labelledby="trust-h">
+  <div class="sec-head"><span class="step-n">STEP 13</span><h2 id="trust-h">How well it works, and its limits</h2></div>
+  <div class="card prose">
+    <p><b>Tested on games it never saw.</b> The matches are split into 5 groups. The model is fitted without one group and then predicts which side won each game in it, for all 5 groups (<span class="v" data-v="cvN">–</span> games):</p>
+    <div class="tablebox flat"><table id="cvTbl"></table></div>
+    <p>Around 64% sounds low, but single maps between close teams are genuinely noisy. The point is that it beats o!TR’s own rating, which already uses the same matches.</p>
+    <div class="note prose"><p><b>Limits to state openly</b></p>
+    <ul>
+      <li><b>Weak partners are extrapolated.</b> How strong a #150,000 player is comes from the pp line extended below the data (TR #1000 is about <span data-v="pp1000">4,866</span>pp). If those players are actually weaker, star teams are a little stronger than shown.</li>
+      <li><b>Few matches, wide range.</b> Each measured player’s skill has an uncertainty. Players with few maps sit close to what their pp predicts.</li>
+      <li><b>The data choice matters.</b> Different windows (all matches, last 12 months, …) give slightly different numbers. The method is the same.</li>
+      <li><b>Values don’t depend on the mappool.</b> A specialist on a pool that suits them is stronger than their value says, and the other way round. The team checker with a loaded mappool shows by how much.</li>
+    </ul></div>
+  </div>
+</section>
+</main>
+
+<script>
+(async function(){
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const fmt = (x,d=0) => x==null||isNaN(x) ? "–" : x.toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct = x => x==null||isNaN(x) ? "–" : (x*100).toFixed(1)+"%";
+const r100 = x => fmt(Math.round(x/100)*100);
+const sg = (x,d=2) => { const s=Math.abs(x).toFixed(d); return (x<0 && +s!==0 ? "−" : "")+s; };   // typographic minus, no "−0.00"
+const sure = z => { const q=Phi(z); return q>=.995 ? "over 99%" : Math.round(q*100)+"%"; };
+const erf = x => {const t=1/(1+.3275911*Math.abs(x));const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
+const Phi = x => .5*(1+erf(x/Math.SQRT2));
+const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// same dataset choice as every other page (?data=, remembered per browser)
+const DSETS=[["all","All matches"],["recent","Last 12 months"],["recent6","Last 6 months"],["recent3","Last 3 months"],["fixed","Fixed rosters, 2025+"]];
+const DS=(()=>{let q=new URLSearchParams(location.search).get("data"),v=null; try{v=localStorage.getItem("tsi.data")}catch(e){}
+  if(q&&DSETS.some(d=>d[0]===q)){try{localStorage.setItem("tsi.data",q)}catch(e){} return q} return DSETS.some(d=>d[0]===v)?v:"all"})();
+const D = await (await fetch(DS==="all"?"data.json":`data-${DS}.json`)).json();
+(function(){ const bar=$(".bar .wrap"), box=document.createElement("div"); box.className="ctl dsw";
+  box.innerHTML=`<label for="dsSel">Data</label><div class="row"><select id="dsSel">${DSETS.map(([k,l])=>`<option value="${k}"${k===DS?" selected":""}>${l}</option>`).join("")}</select></div>`;
+  box.querySelector("select").onchange=e=>{ try{localStorage.setItem("tsi.data",e.target.value)}catch(err){}
+    const u=new URL(location.href); u.searchParams.set("data",e.target.value); location.href=u.toString(); };
+  bar.prepend(box);
+  $$("[data-dsfield]").forEach(e=>{const v=(D.dataset||{})[e.dataset.dsfield]; if(v) e.textContent=v;});
+  // keep the dataset when following links to the other pages
+  if(DS!=="all") $$("a[href$='.html']").forEach(a=>a.href=a.getAttribute("href")+"?data="+DS);
+})();
+
+const M=D.model, C=D.counts||{}, P=D.players;
+const set=(k,v)=>$$(`[data-v="${k}"]`).forEach(e=>e.innerHTML=v);
+const LOG = M.prior_form!=="pp";
+const ppAt = r => Math.max(800, M.pp_rank[0]+M.pp_rank[1]*Math.log(r));
+const rankOf = pp => Math.exp((pp-M.pp_rank[0])/M.pp_rank[1]);
+const thPP = pp => M.cT[0]+M.cT[1]*(LOG?Math.log(pp):pp/1000)+M.cT[2]*M.acc_mean;
+const sPP = th => {const x=(th-M.cT[0]-M.cT[2]*M.acc_mean)/M.cT[1]; return LOG?Math.exp(x):Math.max(100,x*1000)};
+const aSR = s => M.cA[0]+M.cA[1]*s+M.cA[2]*s*s, bSR = s => M.cB[0]+M.cB[1]*s;
+const L = +D.pool.median.toFixed(2), MAPS=[-.6,-.3,0,.3,.6].map(d=>({a:aSR(L+d),b:bSR(L+d)}));
+const sh = (th,m) => clamp(m.a+m.b*th,.005,1.02);
+const win = (A,B) => MAPS.reduce((s,m)=>s+Phi((A.reduce((t,x)=>t+sh(x,m),0)-B.reduce((t,x)=>t+sh(x,m),0))/(Math.sqrt(A.length+B.length)*M.sigma)),0)/MAPS.length;
+const V = pp => .75*pp+2400, inv = v => (v-2400)/.75;
+const FLOOR=150000, ppF=ppAt(FLOOR), vF=V(ppF);
+const meas = P.filter(p=>p.n>0).sort((a,b)=>b.th-a.th);
+const own = p => p.pp || ppAt(p.gr);
+const sppOf = p => p.n>0 ? Math.max(sPP(p.th), own(p)) : own(p);
+
+// ---- facts
+set("nPlayers",fmt(P.length)); set("onOtr",fmt(C.on_otr)); set("matches",fmt(C.matches)); set("tours",fmt(C.tournaments));
+set("scores",fmt(C.scores)); set("scoresTr",fmt(C.scores_tr)); set("opp",fmt(C.opponents)); set("stats",fmt(C.stats_samples));
+set("statsMaps",fmt(C.stats_maps)); set("profiled",fmt((M.skills||{}).maps_profiled)); set("measured",fmt(meas.length)); set("measured2",fmt(meas.length));
+set("unmeasured",fmt(P.length-meas.length)); if(M.pp_range) set("pp1000",fmt(M.pp_range[0])); set("lvl",L.toFixed(2));
+set("sigma",M.sigma.toFixed(3)); set("sigma2",M.sigma.toFixed(3));
+set("cA0",M.cA[0].toFixed(4)); set("cA1",M.cA[1].toFixed(4)); set("cA2",Math.abs(M.cA[2]).toFixed(5));
+set("cB0",M.cB[0].toFixed(4)); set("cB1",Math.abs(M.cB[1]).toFixed(5));
+set("c0",sg(M.cT[0],3)); set("c1",M.cT[1].toFixed(4)); set("c2",M.cT[2].toFixed(4)); set("tauT",(M.tauT||NaN).toFixed(2));
+set("acc",M.acc_mean.toFixed(2)); set("acc2",M.acc_mean.toFixed(2));
+set("pr0",fmt(M.pp_rank[0])); set("pr1",fmt(Math.abs(M.pp_rank[1]))); set("ppFloor",fmt(ppF)); set("ppFloor2",fmt(ppF)); set("vFloor",fmt(vF));
+set("eqPP",fmt(inv(10000))); set("eqRank",fmt(Math.round(rankOf(inv(10000))/100)*100));
+if(LOG) $("#spp .formula").textContent="skill-pp = exp( (skill − c0 − c2 × "+M.acc_mean.toFixed(2)+") ÷ c1 )   (this data file uses the older ln(pp) prior)";
+
+// ---- step 3: easy vs hard map
+(function(){ const srs=[5,6,7], ths=[-1,0,1,3];
+  $("#curveTbl").innerHTML=`<thead><tr><th>Skill</th>${srs.map(s=>`<th class="n">${s}.0★ map</th>`).join("")}</tr></thead><tbody>`+
+    ths.map(t=>`<tr><td>${t>0?"+":""}${t}</td>${srs.map(s=>`<td class="n mono">${fmt(clamp(aSR(s)+bSR(s)*t,0,1.02)*1e6)}</td>`).join("")}</tr>`).join("")+"</tbody>";
+  const g5=(bSR(5)*1e6), g7=(bSR(7)*1e6);
+  $("#curveNote").innerHTML=`One unit of skill is worth about <b>${fmt(g5)}</b> points on a typical 5★ map, but a skill-0 player scores <b>${fmt(aSR(5)*1e6)}</b> there and only <b>${fmt(aSR(7)*1e6)}</b> on a 7★ map. These are typical curves; each real map gets its own a and b.`; })();
+
+// ---- step 4: skills table + example
+(function(){ const S=M.skills; if(!S){ $("#skillTbl").innerHTML="<tbody><tr><td>This data file has no skill profiles.</td></tr></tbody>"; $("#skEg").textContent="This data file has no skill profiles."; return; }
+  const how={jump:"Pattern: sharp, wide aim moves",flow:"Pattern: wide, continuing aim moves and spaced streams",precision:"Circle size after HR (smaller = harder)",
+    long_stream:"Pattern: long or sustained streams",burst:"Pattern: short bursts, 5–16 notes",finger:"Pattern: fast tapping with changing gaps",
+    high_ar:"DT plays with effective AR above 10.3",low_ar:"No-mod plays with effective AR below 9 (no HD)",hd_low_ar:"HD plays, more the lower the AR",
+    hd_jump:"HD plays on jump-aim maps",hd_flow:"HD plays on flow-aim maps",tech:"Pattern: unusual sliders and slider-velocity changes"};
+  const pts = t => 1e6*bSR(L)*t*1.5;
+  $("#skillTbl").innerHTML=`<thead><tr><th>Skill</th><th>Measured from</th><th class="n">Typical spread</th></tr></thead><tbody>`+
+    S.names.map((k,i)=>`<tr><td class="k">${S.labels[i]}</td><td>${how[k]||""}</td><td class="n mono">±${fmt(pts(S.tau[i]))}</td></tr>`).join("")+"</tbody>";
+  // the clearest skill among the top measured players
+  let best=null; for(const p of meas.slice(0,30)){ if(!p.sk) continue; p.sk.forEach((v,k)=>{const z=p.sks[k]>0?Math.abs(v)/p.sks[k]:0; if(z>1.645&&(!best||Math.abs(pts(v))>Math.abs(pts(best.v)))) best={p,k,v,z};}); }
+  if(best){ const {p,k,v,z}=best, n=(p.skn||[])[k];
+    $("#skEg").innerHTML=`<b>${esc(p.u)}</b> has a clear ${v>0?"strength":"weakness"} in <b>${S.labels[k]}</b>: s = ${v>0?"+":""}${sg(v)} (uncertainty ±${p.sks[k].toFixed(2)}, ${sure(z)} sure of the direction${n?`, from ${n} map versions that clearly test it`:""}). On a map that clearly tests it (x = +1.5), their effective skill moves by 1.5 × ${sg(v)} = ${(1.5*v>0?"+":"")}${sg(1.5*v)}, which is about <b>${fmt(Math.abs(pts(v)))} points ${v>0?"more":"less"}</b> than their overall skill predicts at ${L.toFixed(2)}★. On maps that don’t test it, nothing changes.`;
+  } else $("#skEg").textContent="No top player has a skill adjustment that is 90% sure in this data.";
+  const cv=D.cv||{}; set("cvSk",cv.model?pct(cv.model[0]):"–"); set("cvNoSk",cv.no_skills?pct(cv.no_skills[0]):"–"); })();
+
+// ---- example players
+const star=meas[0];
+const ceil2=20000-vF, ceil3=30000-2*vF;
+// a strong player whose 2-player value fits under the ceiling
+const fit=meas.slice(0,40).find(p=>V(sppOf(p))<ceil2 && sPP(p.th)>=own(p)) || meas[5];
+const flo=meas.filter(p=>sPP(p.th)<own(p)).sort((a,b)=>b.n-a.n)[0];
+
+$("#skillEg").innerHTML=`<b>${esc(star.u)}</b> has ${fmt(star.n)} scores on ${fmt(star.maps||star.n)} map versions in the data. Their pp (${fmt(star.pp)}) alone predicts a skill of ${star.prior!=null?star.prior.toFixed(2):thPP(star.pp).toFixed(2)}; the scores put it at <b>${star.th.toFixed(2)}</b> (uncertainty ±${(star.sd||0).toFixed(2)}). With that many maps, the data outweighs the pp estimate almost completely.`;
+
+const sS=sPP(star.th);
+$("#sppEg").innerHTML=`${esc(star.u)}: 1000 × (${sg(star.th)} − (${sg(M.cT[0],3)}) − ${M.cT[2].toFixed(4)} × ${M.acc_mean.toFixed(2)}) ÷ ${M.cT[1].toFixed(4)} = <b>${fmt(sS)} skill-pp</b>. Their real pp is ${fmt(star.pp)}, so in tournaments they score like a ${r100(sS)}pp player.`;
+
+set("floorN",fmt(meas.filter(p=>sPP(p.th)<own(p)).length));
+$("#floorEg").innerHTML = flo ? `<b>${esc(flo.u)}</b> scores like ${fmt(sPP(flo.th))}pp but has ${fmt(own(flo))}pp, so they count as <b>${fmt(own(flo))}</b>. Value ${fmt(V(own(flo)))} instead of ${fmt(V(sPP(flo.th)))}.` : "No measured player is floored in this data.";
+
+const vf=V(sppOf(fit));
+$("#valueEg").innerHTML=`<b>${esc(fit.u)}</b>: skill-pp ${fmt(sppOf(fit))} → 0.75 × ${fmt(sppOf(fit))} + 2400 = <b>${fmt(vf)}</b>. A floor-rank #150,000 player: 0.75 × ${fmt(ppF)} + 2400 = <b>${fmt(vF)}</b>. An equal cap player at a 20,000 cap is worth exactly 10,000 (${fmt(inv(10000))}pp).`;
+
+// cap table
+(function(){ const rows=[["Teams of two, cap 20,000",2,20000],["Teams of three, cap 30,000",3,30000]];
+  $("#capTbl").innerHTML=`<thead><tr><th>Format</th><th class="n">Equal cap player</th><th class="n">Ceiling</th><th class="n">= skill-pp</th><th class="n">Capped today</th></tr></thead><tbody>`+
+    rows.map(([l,N,cap])=>{const c=cap-(N-1)*vF, n=meas.filter(p=>V(sppOf(p))>c);
+      return `<tr><td class="k">${l}</td><td class="n mono">${fmt(cap/N)} (${fmt(inv(cap/N))}pp)</td><td class="n mono">${fmt(cap)} − ${N-1} × ${fmt(vF)} = ${fmt(c)}</td><td class="n mono">${fmt(inv(c))}</td><td>${n.length?n.map(p=>esc(p.u)).join(", "):"nobody"}</td></tr>`;}).join("")+"</tbody>"; })();
+
+// ---- step 10 worked examples (middle map shown, average over the five)
+const mid=MAPS[2], eqTh=thPP(inv(10000));
+const line=(team,eq,N)=>{const sA=team.reduce((t,x)=>t+sh(x,mid),0), sB=eq.reduce((t,x)=>t+sh(x,mid),0), z=(sA-sB)/(M.sigma*Math.sqrt(2*N));
+  return {sA,sB,z,txt:`On the middle map (${L.toFixed(2)}★, a = ${mid.a.toFixed(3)}, b = ${mid.b.toFixed(4)}): their expected total is ${sA.toFixed(3)} against ${sB.toFixed(3)}. (${sA.toFixed(3)} − ${sB.toFixed(3)}) ÷ (${M.sigma.toFixed(3)} × √${2*N}) = ${sg(z)}, and Φ(${sg(z)}) = ${Math.round(Phi(z)*100)}%.`};};
+(function(){ // 1: a strong player whose value fits, with the partner the cap allows
+  const pp2=inv(20000-vf), w=win([fit.th,thPP(pp2)],[eqTh,eqTh]), l=line([fit.th,thPP(pp2)],[eqTh,eqTh],2);
+  $("#winEg1").innerHTML=`${esc(fit.u)} (value ${fmt(vf)}) may take a partner worth 20,000 − ${fmt(vf)} = ${fmt(20000-vf)}, which is ${fmt(pp2)}pp (about #${fmt(Math.round(rankOf(pp2)/100)*100)}). Against two equal cap players (${fmt(inv(10000))}pp each, skill ${eqTh.toFixed(2)}): ${l.txt} Averaged over all five maps: <b>${pct(w)}</b>. Value sums that fit give even teams.`; })();
+(function(){ // 2: the top star at the ceiling with a floor partner
+  const v=V(sppOf(star)), w=win([star.th,thPP(ppF)],[eqTh,eqTh]), l=line([star.th,thPP(ppF)],[eqTh,eqTh],2);
+  $("#winEg2").innerHTML=`${esc(star.u)} would be worth ${fmt(v)}, more than the 2-player ceiling of ${fmt(ceil2)}, so their value is cut to ${fmt(Math.min(v,ceil2))} and their partner must be the #150,000 floor player. ${l.txt} Averaged over all five maps: <b>${pct(w)}</b>. That is the smallest edge any formula can give them at this cap.`; })();
+(function(){ // 3: three players, cap 30,000
+  const v=V(sppOf(star)), eq3=[eqTh,eqTh,eqTh], tm=[star.th,thPP(ppF),thPP(ppF)], w=win(tm,eq3), l=line(tm,eq3,3), capped=v>ceil3;
+  const mates=capped?`two #150,000 floor players`:`two teammates worth ${fmt((30000-v)/2)} each (${fmt(inv((30000-v)/2))}pp)`;
+  const tm2=capped?tm:[star.th,thPP(inv((30000-v)/2)),thPP(inv((30000-v)/2))], w2=capped?w:win(tm2,eq3), l2=capped?l:line(tm2,eq3,3);
+  $("#winEg3").innerHTML=`At a 30,000 cap the ceiling is ${fmt(ceil3)}, so ${esc(star.u)} is ${capped?`still capped and plays with ${mates}`:`not capped and plays with ${mates}`}. Against three equal cap players: ${l2.txt} Averaged over all five maps: <b>${pct(w2)}</b>. The third slot gives the cap more room.`; })();
+
+// ---- cross-validation table
+(function(){ const cv=D.cv||{}, rows=[["This model (with map-based skills)","model"],["Without map-based skills","no_skills"],["Without the yearly trend","no_trend"],["o!TR rating before the match","otr_before"]].filter(r=>cv[r[1]]);
+  set("cvN",cv.model?fmt(cv.model[1]):"–");
+  $("#cvTbl").innerHTML=`<thead><tr><th>Predictor</th><th class="n">Games called right</th></tr></thead><tbody>`+rows.map(([l,k])=>`<tr><td>${l}</td><td class="n mono">${pct(cv[k][0])}</td></tr>`).join("")+"</tbody>"; })();
+})();
+</script>
+</body>
+</html>

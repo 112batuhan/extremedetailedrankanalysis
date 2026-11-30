@@ -192,6 +192,14 @@ player, charts, validation, method) and one page per formula (`skillpp.html`,
 uses. All pages share `app.css` and `app.js`; the team cap, pool level and mappool
 carry over between pages (browser storage).
 
+`method.html` ("How it works" in the nav) is the step-by-step write-up for
+organisers and committees: data sources and what each is used for, map curves,
+map-based skills, skill-pp, the pp floor, value, ceiling, map win chance,
+drift and the team draft. It has its own small script (not `app.js`) that
+recomputes every number and worked example from the selected data file, at
+fixed reference settings (median pool level, floor #150,000, c = 0, pp floor on,
+caps 20,000 / 30,000).
+
 **Recommended: Skill-pp** (`formula_lab.py` derives and tests it)
 
     value = 0.75 · skill_pp + 2400,   capped at  cap − value(#150,000)
