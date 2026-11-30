@@ -4,6 +4,9 @@
 (async function(){
 const PAGE = document.body.dataset.page || "overview";
 const FORM = PAGE==="overview" ? null : PAGE;
+// Team size: 2 (the formula pages) or 3 (their "3" siblings, e.g. skillpp3.html). The value formulas are the
+// same; the cap, the equal cap team (cap/N each) and the skill-pp ceiling scale with N.
+const N = FORM && document.body.dataset.size==="3" ? 3 : 2;
 // Dataset switch (top bar): "all" = every cached match, "fixed" = fixed-roster
 // tournaments since 2025. Picked by ?data=, remembered per browser.
 const DSETS = [["all","All matches"],["recent","Last 12 months"],["recent6","Last 6 months"],["recent3","Last 3 months"],["fixed","Fixed rosters, 2025+"]];
@@ -26,17 +29,30 @@ const D = await (await fetch(DS==="all"?"data.json":`data-${DS}.json`)).json();
 })();
 const M = D.model;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+(function sizeSwitch(){
+  // Team size sits next to the data switch on formula pages: each formula has a 2-player and a 3-player page.
+  const ds=document.querySelector(".bar .dsw"); if(!FORM||!ds) return;
+  const box=document.createElement("div"); box.className="ctl";
+  const href=n=>`${PAGE}${n===3?"3":""}.html${location.search}`;
+  box.innerHTML=`<label>Team size</label><div class="seg" role="group" aria-label="Players per team">${[2,3].map(n=>
+    `<a href="${href(n)}"${n===N?' aria-current="page"':""}>${n} players</a>`).join("")}</div>`;
+  ds.after(box);
+})();
 const store = {
   get(k,d){try{const v=JSON.parse(localStorage.getItem(k)); return v==null?d:v}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
-// cap and pool are shared across pages so formulas compare at the same settings; K, λ, c, floor are per formula
-const SH = store.get("tsi.shared",{}), LO = store.get("tsi."+PAGE,{});
-const S = {cap:SH.cap||20000, K:0, pool:SH.pool||+D.pool.median.toFixed(2), poolMode:SH.poolMode||"level",
+// cap, pool and the floor rank are shared across pages so formulas compare at the same settings; K, λ, c, pp floor are per formula
+// Floor rank: the weakest global rank a team may register. It sets the skill-pp ceiling, which partners are legal
+// and the "weakest teammate" in the 3-player shapes. Stops are log-spaced; #150,000 is the tournament's rule.
+const FLOORS = [20000,30000,40000,50000,60000,75000,100000,125000,150000,200000,250000,300000,400000,500000];
+// a team of three keeps its own cap (default 30,000 = the same 10,000 per player) and its own per-formula settings
+const SH = store.get("tsi.shared",{}), LO = store.get("tsi."+PAGE+(N===3?"3":""),{});
+const S = {cap:(N===3?SH.cap3||30000:SH.cap||20000), lobby:SH.lobby==="best2"?"best2":"all", K:0, pool:SH.pool||+D.pool.median.toFixed(2), poolMode:SH.poolMode||"level",
   lam:LO.lam==null?1:LO.lam, c:LO.c||0, ppFloor:LO.ppFloor==null?true:LO.ppFloor,
-  f:FORM||"skillpp", A:26911, B:1890, limit:150000, sel:null, sort:FORM?"v":"th", dir:-1, src:"all", q:""};
-function save(){store.set("tsi.shared",{cap:S.cap,pool:S.pool,poolMode:S.poolMode});
-  if(FORM) store.set("tsi."+PAGE,{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor});}
+  f:FORM||"skillpp", A:26911, B:1890, limit:FLOORS.includes(SH.floor)?SH.floor:150000, sel:null, sort:FORM?"v":"th", dir:-1, src:"all", q:""};
+function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode,lobby:S.lobby,floor:S.limit}));
+  if(FORM) store.set("tsi."+PAGE+(N===3?"3":""),{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor});}
 const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula"};
 const Kgrid = [0,5,10,20,35,50,75,100,150,200,300,500,750,1000,1500,2000,3000,5000,7500,10000,15000,20000,30000];
 const fmt = (x,d=0) => x==null||isNaN(x) ? "–" : x.toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -90,10 +106,12 @@ const maxDataRank = Math.max(...P.map(p=>p.gr));
 let RATED = store.get("rated",[]); if(!Array.isArray(RATED)) RATED=[];
 RATED.forEach(p=>p.meas=p.measured);
 
-// straight-line fit of the rank formula to typical skill (for the Skill formula and β)
+// straight-line fit of the rank formula to typical skill (for the Skill formula and β), always over ranks #50 to #150,000:
+// it sets the formula's scale, so it stays put when the floor rank moves
+const AFF_LIMIT = 150000;
 function affine(K){
   const xs=[],ys=[];
-  for(let i=0;i<=60;i++){const r=Math.exp(Math.log(50)+i/60*(Math.log(S.limit)-Math.log(50)));xs.push(share(thTyp(r)));ys.push(vRank(r,K));}
+  for(let i=0;i<=60;i++){const r=Math.exp(Math.log(50)+i/60*(Math.log(AFF_LIMIT)-Math.log(50)));xs.push(share(thTyp(r)));ys.push(vRank(r,K));}
   const mx=d3.mean(xs),my=d3.mean(ys);let sxy=0,sxx=0;xs.forEach((x,i)=>{sxy+=(x-mx)*(ys[i]-my);sxx+=(x-mx)**2});
   const beta=sxy/sxx; return {alpha:my-beta*mx,beta};
 }
@@ -104,12 +122,13 @@ let AF = affine(S.K);
 const SPP={a:0.75,b:2400};
 const skillPP = th => {const x=(th-M.cT[0]-M.cT[2]*M.acc_mean)/M.cT[1]; return PRIOR_LOG?Math.exp(x):Math.max(100,x*1000)};
 const rankFromPP = pp => Math.exp((pp-M.pp_rank[0])/M.pp_rank[1]);
-// Bend coefficient c, anchored at the equal cap team (pp_eq): with e = 1 + c, value = cap/2 + (0.75·pp_eq/e)·((pp/pp_eq)^e − 1).
-// c = 0 is the straight formula; c = −1 is the old log form. The equal cap team is cap/2 for every c, so only the edges move.
-const ppEq = () => (S.cap/2-SPP.b)/SPP.a;
+// Bend coefficient c, anchored at the equal cap team (pp_eq): with e = 1 + c, value = cap/N + (0.75·pp_eq/e)·((pp/pp_eq)^e − 1).
+// c = 0 is the straight formula; c = −1 is the old log form. The equal cap team is cap/N each for every c, so only the edges move.
+const ppEq = () => (S.cap/N-SPP.b)/SPP.a;
 const vPP = pp => {const e=1+(S.c||0), q=ppEq(), s=SPP.a*q; // e = 1 is the straight formula
-  return Math.abs(e)<1e-9 ? S.cap/2 + s*Math.log(pp/q) : S.cap/2 + (s/e)*(Math.pow(pp/q,e)-1)};
-const sppCeiling = () => S.cap - vPP(ppAt(S.limit));
+  return Math.abs(e)<1e-9 ? S.cap/N + s*Math.log(pp/q) : S.cap/N + (s/e)*(Math.pow(pp/q,e)-1)};
+// the most a player may be worth: what is left after N−1 teammates at the #limit floor
+const sppCeiling = () => S.cap - (N-1)*vPP(ppAt(S.limit));
 // With the floor on, a measured player who scores below what their pp predicts is counted at their own pp,
 // and players without match data use their pp.
 const ownPP = p => p.pp || p.ppIn || ppAt(p.gr);
@@ -160,7 +179,8 @@ function fairness(f,K,cap=S.cap){
   for(const p of stars){const t=starTest(p,f,K,cap,af); if(!t.ok){blocked++;continue;} dev+=Math.abs(t.win-.5); n++;}
   return {dev:n?dev/n:NaN, blocked};
 }
-function bestK(f){let best=null;for(const K of Kgrid){const r=fairness(f,K);if(r.blocked===0&&(!best||r.dev<best.dev))best={K,...r};}return best;}
+const FAIR = (f,K) => N===3 ? fairness3(f,K) : fairness(f,K);
+function bestK(f){let best=null;for(const K of Kgrid){const r=FAIR(f,K);if(r.blocked===0&&(!best||r.dev<best.dev))best={K,...r};}return best;}
 const kForm = FORM==="hybrid" ? "hybrid" : "rank"; // the Skill formula is scaled to the rank formula at K
 
 // ---------- controls (each page has only the ones it needs)
@@ -175,11 +195,25 @@ if($("#K")){
 }
 const bind=(id,key,ev="oninput",read=e=>+e.target.value)=>{const el=$("#"+id); if(!el) return;
   if(el.type==="checkbox") el.checked=S[key]; else el.value=S[key]; el[ev]=e=>{S[key]=read(e);update()};};
+(function floorControl(){
+  const cap=$("#cap"); if(!FORM||!cap) return;
+  const box=document.createElement("div"); box.className="ctl";
+  box.innerHTML=`<label for="floor">Floor rank</label><div class="row"><input id="floor" type="range" min="0" max="${FLOORS.length-1}" step="1"><output id="floorO" class="floor-o"></output></div>`;
+  cap.closest(".ctl").after(box);
+  const el=box.querySelector("input"); el.value=FLOORS.indexOf(S.limit);
+  el.oninput=e=>{S.limit=FLOORS[+e.target.value]; update()};
+})();
 bind("cap","cap"); bind("pool","pool"); bind("lam","lam"); bind("bend","c");
 bind("ppFloor","ppFloor","onchange",e=>e.target.checked);
 function syncOut(){
   const set=(id,t)=>{const el=$("#"+id); if(el) el.textContent=t;};
-  set("capO",fmt(S.cap)); set("KO",fmt(S.K)); set("lamO",S.lam.toFixed(2)); set("bendO",(S.c>0?"+":"")+(S.c||0).toFixed(2));
+  set("capO",fmt(S.cap)); set("KO",fmt(S.K));
+  // floor readout: rank and its pp on one line, so the control keeps the bar's row height; its value is in the tooltip
+  if($("#floorO")){ $("#floorO").innerHTML=`#${fmt(S.limit)} <span class="muted">· ${fmt(ppAt(S.limit))}pp</span>`;
+    $("#floorO").title=`The weakest rank a team may register: a typical #${fmt(S.limit)} player has ${fmt(ppAt(S.limit))}pp and is worth ${fmt(valueTyp(S.limit))} here`;
+    $("#floor").setAttribute("aria-valuetext",`#${fmt(S.limit)}, ${fmt(ppAt(S.limit))}pp`); }
+  // every "#150,000" in the page copy follows the setting
+  $$("[data-floor]").forEach(e=>e.textContent="#"+fmt(S.limit)); set("lamO",S.lam.toFixed(2)); set("bendO",(S.c>0?"+":"")+(S.c||0).toFixed(2));
   if($("#Kbest")){const b=bestK(kForm); $("#Kbest").disabled=!b||b.K===S.K; $("#Kbest").textContent=b&&b.K===S.K?"At fairest K":"Use fairest K"+(b?` (${fmt(b.K)})`:"");}
   syncPoolMode();
 }
@@ -217,7 +251,7 @@ const COL = {
   spp:{h:"Skill-pp",n:1,c:p=>fmt(p.spp)+(p.floored?` <span class="pill mid" title="Scores like ${fmt(skillPP(p.th))}pp, counted at own pp">pp floor</span>`:"")},
   vr:{h:"Rank value",n:1,c:p=>fmt(p.vr)},
   bonus:{h:"Form bonus",n:1,c:p=>isNaN(p.bonus)?"–":signed(p.bonus)},
-  v:{h:"Value",n:1,c:p=>`<b>${fmt(p.v)}</b>`+(p.capped?` <span class="pill mid" title="Held at the ceiling: cap − value of #${fmt(S.limit)}">ceiling</span>`:"")},
+  v:{h:"Value",n:1,c:p=>`<b>${fmt(p.v)}</b>`+(p.capped?` <span class="pill mid" title="Held at the ceiling: cap − ${N===3?"2 × ":""}value of #${fmt(S.limit)}">ceiling</span>`:"")},
 };
 const COLS = {
   overview:["srank","u","cr","gr","pp","th","range","tr","exp","style","n","src"],
@@ -459,9 +493,9 @@ function initRate(){
 // =====================================================================  formula pages
 function renderEq(){
   if(!$("#eqO")) return;
-  const re=rankFor(S.cap/2), pp=ppAt(re), th=thTyp(re);
-  $("#eqO").textContent=`2 × #${fmt(re)} · ${fmt(pp)}pp`;
-  $("#eqS").textContent=`${fmt(S.cap/2)} each · ${fmt(Math.round(2e6*share(th)/1000))}k per map on ${poolActive()?"the pool":S.pool.toFixed(2)+"★"}`;
+  const re=rankFor(S.cap/N), pp=ppAt(re), th=thTyp(re), k=PLAY();
+  $("#eqO").textContent=`${N} × #${fmt(re)} · ${fmt(pp)}pp`;
+  $("#eqS").textContent=`${fmt(S.cap/N)} each · ${fmt(Math.round(k*1e6*share(th)/1000))}k per map on ${poolActive()?"the pool":S.pool.toFixed(2)+"★"}`;
 }
 function renderVerdict(){
   const d=fairness(FORM,S.K), r1=stars[0], t=starTest(r1), re=rankFor(S.cap/2);
@@ -494,7 +528,7 @@ function renderK(){
   const el=$("#kchart"); if(!el) return; el.innerHTML="";
   const W=Math.min(560,el.clientWidth||520),H=260,m={l:44,r:12,t:12,b:34};
   const fs=FORM==="hybrid"?["rank","hybrid"]:["rank"];
-  const ser=fs.map(f=>({f,pts:Kgrid.map(K=>({K,...fairness(f,K)}))}));
+  const ser=fs.map(f=>({f,pts:Kgrid.map(K=>({K,...FAIR(f,K)}))}));
   const main=ser[ser.length-1];
   const x=d3.scaleLog().domain([1,30001]).range([m.l,W-m.r]);
   const ymax=Math.max(.05,d3.max(ser.flatMap(s=>s.pts),d=>isNaN(d.dev)?0:d.dev))*1.1;
@@ -516,7 +550,7 @@ function renderK(){
   svg.append("g").selectAll("circle").data(pts).join("circle").attr("cx",d=>x(d.K+1)).attr("cy",d=>y(d.dev)).attr("r",8).attr("fill","transparent")
     .on("mousemove",(e,d)=>showTip(e,`${NAME[d.f]}, K = ${fmt(d.K)}<br>average drift ±${(d.dev*100).toFixed(1)}% from 50%${d.blocked?`<br>${d.blocked} star(s) cannot register`:""}`)).on("mouseleave",hideTip);
   const b=bestK(main.f);
-  $("#kNote").innerHTML=`Grey bands: at that K some star needs a partner worse than #${fmt(S.limit)}. Fairest K at this cap: <b class="mono">${b?fmt(b.K):"none"}</b>${b?` (±${(b.dev*100).toFixed(1)}%)`:""}.`;
+  $("#kNote").innerHTML=`Grey bands: at that K some star needs a partner worse than #${fmt(S.limit)}${N===3?", or a third of the cap is worth more than the #1 player (the cap does not bind)":""}. Fairest K at this cap: <b class="mono">${b?fmt(b.K):"none"}</b>${b?` (±${(b.dev*100).toFixed(1)}%)`:""}.`;
 }
 function parseEntry(s){
   s=(s||"").trim();
@@ -542,16 +576,345 @@ function renderTeam(){
   ${[a,b].some(p=>p.gr>maxDataRank)?`<p class="small muted" style="margin-top:.5rem">Ranks beyond #${fmt(maxDataRank)} are outside the data. Their skill is extrapolated from the pp-vs-rank trend.</p>`:""}`;
 }
 
+// =====================================================================  teams of three (skillpp3, rank3, hybrid3, skill3)
+// A team of three under one cap. Each shape below is a way to spend the cap; every shape meets three equal
+// players worth cap/3 each. Teammates other than the star are typical players for their global rank.
+// Lobby "all": all three play every map, a map is won by the higher sum of three scores.
+// Lobby "best2": a roster of three, the two with the higher expected score on each map play it (2v2).
+// The helpers fairness3 needs are function declarations: the K controls call it while the page is still loading.
+function PLAY(){ return N===3 && S.lobby==="best2" ? 2 : N; }
+function sideSum(team,m){ const s=team.map(p=>shareP(p,m)); if(s.length>PLAY()) s.sort((a,b)=>b-a); let t=0; for(let i=0;i<PLAY();i++) t+=s[i]; return t; }
+function winT(A,B){ const ms=poolMaps(), k=PLAY(); let s=0;
+  for(const m of ms) s+=Phi((sideSum(A,m)-sideSum(B,m))/(Math.sqrt(2*k)*M.sigma)); return s/ms.length; }
+// share of the pool's maps each member plays (best-2 lobby); everyone plays everything in the 3v3 lobby
+// (equal players share the slots: three equal players each play 2/3 of the maps)
+function playsOn(team){ const ms=poolMaps(), c=team.map(()=>0), k=PLAY();
+  for(const m of ms){ const sh=team.map(p=>shareP(p,m)), cut=[...sh].sort((a,b)=>b-a)[k-1], eps=1e-9;
+    const above=sh.filter(x=>x>cut+eps).length, tied=sh.filter(x=>Math.abs(x-cut)<=eps).length;
+    sh.forEach((x,i)=>{ c[i]+= x>cut+eps ? 1 : Math.abs(x-cut)<=eps ? (k-above)/tied : 0; }); }
+  return c.map(x=>x/ms.length); }
+function tm(r,f,K,af){ return {typ:true, gr:r, th:thTyp(r), v:valueTyp(r,f,K,af)}; }
+// a typical teammate worth value v (rank 1 at most), or null when v is below the #limit floor
+function mateFor(v,f,K,af){ return v < valueTyp(S.limit,f,K,af)-1e-6 ? null : tm(rankFor(v,f,K,af),f,K,af); }
+function starM(p,f,K,af){ return {star:true, u:p.u, gr:p.gr, pp:p.pp, th:p.th, sk:p.sk, v:valueOf(p,f,K,af)}; }
+// tones: how each member is drawn in the cap bar (star, high, mid, low, floor)
+const SHAPES=[
+  {k:"even", star:true, tones:["star","mid","mid"], name:s=>`${s} + 2 equal`,
+    desc:"The cap left after the star, split evenly between two teammates."},
+  {k:"split", star:true, tones:["star","high","floor"], name:s=>`${s} + high + low`,
+    desc:"One weakest teammate, so the other can be as strong as the cap allows."},
+  {k:"equal", tones:["mid","mid","mid"], name:()=>"3 equal",
+    desc:"A third of the cap each. Every shape is measured against this team."},
+  {k:"pair", tones:["high","high","floor"], name:()=>"2 equal high + 1 low",
+    desc:"Two equal strong players and the weakest teammate allowed."},
+  {k:"ladder", tones:["high","mid","low"], name:()=>"High, mid, low",
+    desc:"Even value steps: a third of the cap in the middle, the low player halfway down to the floor, the high one as far above."},
+];
+const SHAPE = Object.fromEntries(SHAPES.map(x=>[x.k,x]));
+function build(k,p,f=S.f,K=S.K,cap=S.cap,af=AF,eq=null){
+  const vF=valueTyp(S.limit,f,K,af), F=()=>tm(S.limit,f,K,af), s=p?starM(p,f,K,af):null;
+  let team=null, need=null;
+  const two=v=>{const x=mateFor(v,f,K,af); return x?[x,{...x}]:null};
+  if(k==="even"){ const x=two((cap-s.v)/2); if(x) team=[s,...x]; else need=rankFor((cap-s.v)/2,f,K,af); }
+  else if(k==="split"){ const h=mateFor(cap-s.v-vF,f,K,af); if(h) team=[s,h,F()]; else need=rankFor((cap-s.v)/2,f,K,af); }
+  else if(k==="equal"){ const x=mateFor(cap/3,f,K,af); if(x) team=[x,{...x},{...x}]; }
+  else if(k==="pair"){ const x=two((cap-vF)/2); if(x) team=[...x,F()]; }
+  else if(k==="ladder"){ const lo=mateFor((cap/3+vF)/2,f,K,af), mid=mateFor(cap/3,f,K,af), hi=lo&&mid?mateFor(2*cap/3-lo.v,f,K,af):null; if(hi) team=[hi,mid,lo]; }
+  const total=team?team.reduce((t,m)=>t+m.v,0):(s?s.v+2*vF:NaN);
+  const legal=!!team && total<=cap+1e-6;
+  if(!eq) eq=k==="equal"?team:build("equal",null,f,K,cap,af).team;
+  return {k, team, need, total, legal: legal && !!eq, star:s, win: legal && eq ? (k==="equal"?.5:winT(team,eq)) : null};
+}
+// Fairness for teams of three: how far the cap-filling shapes drift from 50% against three equal players.
+// Star shapes are averaged over the top 20 measured stars; each shape counts once.
+function fairness3(f,K,cap=S.cap){
+  const af=affine(K), eq=build("equal",null,f,K,cap,af).team;
+  // the floor rank is worth more than a third of the cap: not even three equal players can register
+  if(!eq) return {dev:NaN, blocked:stars.length, floorHigh:true, parts:{even:NaN,split:NaN,pair:NaN,ladder:NaN}};
+  // a third of the cap worth more than the #1 player: the cap does not bind and every shape looks even, so it can't be scored
+  if(eq[0].v*3 < cap-1) return {dev:NaN, blocked:stars.length, slack:true, parts:{even:NaN,split:NaN,pair:NaN,ladder:NaN}};
+  const agg=k=>{let d=0,n=0,bl=0; for(const p of stars){const r=build(k,p,f,K,cap,af,eq); if(!r.legal){bl++;continue;} d+=Math.abs(r.win-.5); n++;} return {dev:n?d/n:NaN,blocked:bl}};
+  const ev=agg("even"), sp=agg("split"), one=k=>{const r=build(k,null,f,K,cap,af,eq); return r.legal?Math.abs(r.win-.5):NaN};
+  const parts={even:ev.dev,split:sp.dev,pair:one("pair"),ladder:one("ladder")}, ok=Object.values(parts).filter(x=>!isNaN(x));
+  return {dev:ok.length?d3.mean(ok):NaN, blocked:ev.blocked, parts};
+}
+const winCls = w => w==null?"no":Math.abs(w-.5)<=.03?"ok":Math.abs(w-.5)<=.08?"mid":"no";
+const winWord = w => w==null?"can’t register":winCls(w)==="ok"?"fair":winCls(w)==="mid"?"close":"uneven";
+const winTxt = w => w==null?"can’t register":(w*100).toFixed(0)+"%";
+const who = m => m.star ? m.u : `#${fmt(m.gr)}`;
+const isFloor = m => !m.star && m.gr>=S.limit*0.999;
+const whoLong = m => m.star ? `${m.u} <span class="muted">#${fmt(m.gr)}</span>` : `#${fmt(m.gr)} <span class="muted">${fmt(ppAt(m.gr))}pp${isFloor(m)?" · floor":""}</span>`;
+const toneOf = (m,t) => isFloor(m) ? "floor" : t;
+const playTxt = x => x<.005?"never plays":x>.995?"every map":"plays "+Math.round(x*100)+"%";
+let STAR3 = null; // the star in the star shapes (picked in the shapes section or the stars table)
+function pickStar(p){ STAR3=p||stars[0]; store.set("tsi.star3",STAR3.u); if($("#star3")) $("#star3").value=STAR3.u; render3(); }
+function init3(){
+  const saved=store.get("tsi.star3",null);
+  STAR3 = stars.find(p=>p.u===saved) || stars[0];
+  const sel=$("#star3");
+  if(sel){ sel.innerHTML=stars.map(p=>`<option value="${p.u}"${p===STAR3?" selected":""}>${p.u}</option>`).join("");
+    sel.onchange=e=>pickStar(stars.find(p=>p.u===e.target.value)); }
+  $$("#lobby button").forEach(b=>b.onclick=()=>{S.lobby=b.dataset.l; update()});
+  initSupply();
+}
+function render3(){
+  if(!STAR3) STAR3=stars[0];
+  $$("#lobby button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===S.lobby));
+  const eq=build("equal").team, all=SHAPES.map(x=>build(x.k,x.star?STAR3:null,S.f,S.K,S.cap,AF,eq));
+  scheduleSupply();
+  if(!eq){ renderVerdict3(eq); $("#shapes").innerHTML=""; $("#h2h").innerHTML=""; $("#stars3 tbody").innerHTML=""; renderTeam3(); return; }
+  renderVerdict3(eq); renderShapes(all,eq); renderH2H(all); renderStars3(eq); renderTeam3();
+}
+function renderVerdict3(eq){
+  const d=fairness3(FORM,S.K), r1=stars[0];
+  if(!eq){ $("#verdict").innerHTML=`<div class="card vbox"><span class="small muted">Average drift of the cap-filling shapes</span><div class="big"><small>no team can register</small></div><span><span class="pill no">floor too high</span></span><span class="small muted">A #${fmt(S.limit)} player is worth ${fmt(valueTyp(S.limit))}, more than a third of the cap (${fmt(S.cap/3)}). Lower the floor rank or raise the cap.</span></div>`; return; }
+  const e=build("even",r1,S.f,S.K,S.cap,AF,eq);
+  const cls=isNaN(d.dev)?"no":d.dev<=.03?"ok":d.dev<=.08?"mid":"no";
+  // furthest from fair, leaving out the top star (he has his own box)
+  let worst=null; const consider=r=>{if(r.legal&&(!worst||Math.abs(r.win-.5)>Math.abs(worst.win-.5))) worst=r};
+  for(const p of stars.slice(1)) for(const k of ["even","split"]) consider(build(k,p,S.f,S.K,S.cap,AF,eq));
+  for(const k of ["pair","ladder"]) consider(build(k,null,S.f,S.K,S.cap,AF,eq));
+  const pc=x=>isNaN(x)?"–":"±"+(x*100).toFixed(1)+"%";
+  const lob=S.lobby==="best2"?"the best two of each roster on each map":"all three playing every map";
+  $("#verdict").innerHTML=`<div class="card vbox"><span class="small muted">Average drift of the cap-filling shapes</span>
+    <div class="big">±${isNaN(d.dev)?"–":(d.dev*100).toFixed(1)}<small>% from 50%</small></div>
+    ${d.floorHigh?`<span><span class="pill no">floor too high</span></span><span class="small muted">A #${fmt(S.limit)} player is worth ${fmt(valueTyp(S.limit))}, more than a third of the cap (${fmt(S.cap/3)}), so no team of three can register. Lower the floor rank or raise the cap.</span>`:
+    d.slack?`<span><span class="pill no">cap does not bind</span></span><span class="small muted">A third of the cap (${fmt(S.cap/3)}) is worth more than the #1 player at these settings, so any three players fit and the cap can’t be judged. Lower K or the cap.</span>`:
+    `<span><span class="pill ${cls}">${cls==="ok"?"fair":cls==="mid"?"close":"uneven"}</span> <span class="small muted">${d.blocked?d.blocked+" of 20 stars cannot register":"all 20 stars can register"}</span></span>
+    <span class="small muted">Star + 2 equal ${pc(d.parts.even)}, star + high + low ${pc(d.parts.split)}, 2 high + low ${pc(d.parts.pair)}, ladder ${pc(d.parts.ladder)}, with ${lob}.</span>`}</div>
+   <div class="card vbox"><span class="small muted">${r1.u} + 2 equal teammates</span>
+    <div class="big">${e.legal?(e.win*100).toFixed(0)+"<small>% of maps</small>":"<small>cannot register</small>"}</div>
+    <span class="small ink2">${e.legal?`Two #${fmt(e.team[1].gr)} teammates (${fmt(ppAt(e.team[1].gr))}pp) vs three players ranked #${fmt(eq[0].gr)}.`
+      :`Would need two teammates ranked #${fmt(e.need)}, below the #${fmt(S.limit)} floor.`}</span>
+    ${e.legal&&isFloor(e.team[1])?`<span class="small muted">Both teammates are at the floor: the cap can’t hold ${r1.u} back any further. Only a higher cap, or a weaker floor (a bigger rank number), brings this team closer to 50%.</span>`:""}</div>
+   <div class="card vbox"><span class="small muted">Furthest from fair, other teams</span>
+    <div class="big">${worst?(worst.win*100).toFixed(0)+"<small>% of maps</small>":"<small>–</small>"}</div>
+    <span class="small ink2">${worst?`${SHAPE[worst.k].name(worst.star?worst.star.u:"")}: ${worst.team.map(who).join(", ")}`:"No team can register at these settings."}</span></div>`;
+}
+// One cap bar per shape: each member's value as a share of the cap, unused cap dashed, overflow past the cap line.
+function capBar(r,tones){
+  if(!r.team) return `<div class="capbar empty"><span>${r.need?`Needs teammates ranked #${fmt(r.need)}, below the #${fmt(S.limit)} floor`:"Cannot register"}</span></div>`;
+  const span=Math.max(S.cap,r.total), pc=v=>(v/span*100).toFixed(2)+"%", over=r.total>S.cap+1;
+  const segs=r.team.map((m,i)=>`<i class="seg-${toneOf(m,tones[i])}" style="width:${pc(m.v)}" title="${who(m)}: ${fmt(m.v)}"></i>`).join("");
+  const free=r.total<S.cap-1?`<i class="seg-free" style="width:${pc(S.cap-r.total)}" title="Unused: ${fmt(S.cap-r.total)}"></i>`:"";
+  return `<div class="capbar${over?" over":""}" role="img" aria-label="${r.team.map(m=>`${who(m)} ${fmt(m.v)}`).join(", ")}, of a ${fmt(S.cap)} cap">${segs}${free}${over?`<b class="capline" style="left:${pc(S.cap)}"></b>`:""}</div>`;
+}
+function renderShapes(all,eq){
+  const el=$("#shapes"); if(!el) return;
+  const best2=S.lobby==="best2";
+  const spread=k=>{const w=stars.map(p=>build(k,p,S.f,S.K,S.cap,AF,eq).win).filter(x=>x!=null); return w.length>1?[Math.min(...w),Math.max(...w),w.length]:null};
+  el.innerHTML=all.map(r=>{const sh=SHAPE[r.k], pl=r.legal&&best2?playsOn(r.team):null, sp=sh.star?spread(r.k):null, ref=r.k==="equal";
+    return `<article class="shape${ref?" ref":""}">
+      <header><h3>${sh.name(STAR3.u)}</h3><div class="win"><b class="mono">${ref?"50%":r.legal?(r.win*100).toFixed(0)+"%":"–"}</b><span class="pill ${ref?"ok":winCls(r.win)}">${ref?"reference":winWord(r.win)}</span></div></header>
+      ${capBar(r,sh.tones)}
+      ${r.team?`<ul class="mates">${r.team.map((m,i)=>`<li class="${pl&&pl[i]<.005?"bench":""}"><i class="dot seg-${toneOf(m,sh.tones[i])}"></i><span class="nm">${whoLong(m)}</span><span class="mono">${fmt(m.v)}</span>${pl?`<span class="plays">${playTxt(pl[i])}</span>`:""}</li>`).join("")}</ul>`:""}
+      <p class="small muted">${sh.desc}${sp?(()=>{const lo=(sp[0]*100).toFixed(0), hi=(sp[1]*100).toFixed(0), who=sp[2]===stars.length?`the top ${sp[2]} stars`:`the ${sp[2]} top-${stars.length} stars who can register`;
+        return lo===hi?` About ${lo}% of maps for each of ${who}.`:` Across ${who}: ${lo}–${hi}% of maps.`})():""}</p>
+    </article>`}).join("");
+}
+function renderH2H(all){
+  const el=$("#h2h"); if(!el) return;
+  const nm=r=>SHAPE[r.k].name(STAR3.u);
+  const cell=(a,b)=>{ if(a===b) return `<td class="n diag">–</td>`; if(!a.legal||!b.legal) return `<td class="n muted">–</td>`;
+    const w=winT(a.team,b.team), t=Math.min(1,Math.abs(w-.5)/.3)*40;
+    return `<td class="n" style="background:color-mix(in srgb,var(${w>=.5?"--s1":"--s2"}) ${t.toFixed(0)}%,transparent)" title="${nm(a)} wins ${(w*100).toFixed(1)}% of maps against ${nm(b)}">${(w*100).toFixed(0)}%</td>`};
+  el.innerHTML=`<thead><tr><th scope="col">Row team vs</th>${all.map(r=>`<th scope="col" class="n">${nm(r)}</th>`).join("")}</tr></thead>
+    <tbody>${all.map(a=>`<tr><th scope="row">${nm(a)}</th>${all.map(b=>cell(a,b)).join("")}</tr>`).join("")}</tbody>`;
+}
+function renderStars3(eq){
+  const tb=$("#stars3 tbody"); if(!tb) return;
+  const pill=r=>`<span class="pill ${winCls(r.win)}">${winTxt(r.win)}</span>`;
+  tb.innerHTML=stars.map(p=>{const e=build("even",p,S.f,S.K,S.cap,AF,eq), s=build("split",p,S.f,S.K,S.cap,AF,eq);
+    return `<tr data-u="${p.u}" class="${p===STAR3?"sel":""}"><td>${p.u} <span class="muted small">#${fmt(p.gr)}</span></td><td class="n">${fmt(e.star.v)}</td>
+      <td class="n">${e.legal?"2 × #"+fmt(e.team[1].gr):`<span class="muted">needs #${fmt(e.need)}</span>`}</td><td class="n">${pill(e)}</td>
+      <td class="n">${s.legal?"#"+fmt(s.team[1].gr):"<span class='muted'>–</span>"}</td><td class="n">${pill(s)}</td></tr>`}).join("");
+  $$("#stars3 tbody tr").forEach(tr=>tr.onclick=()=>pickStar(stars.find(p=>p.u===tr.dataset.u)));
+}
+function renderTeam3(){
+  const out=$("#teamOut"); if(!out) return;
+  const ins=["#t1","#t2","#t3"].map(id=>parseEntry($(id).value));
+  if(ins.some(x=>!x)){out.innerHTML=`<p class="small" style="color:var(--bad)">Type a TR top-${P.length} name from the list, a player rated on the overview page, a global rank like #45000, or pp like 9500pp.</p>`;return;}
+  const thOf=p=>p.th!=null?p.th:(p.ppIn?thFromPP(p.ppIn):thTyp(p.gr));
+  const team=ins.map(p=>({u:p.u, gr:p.gr, th:thOf(p), sk:isMeas(p)?p.sk:null, v:valueOf(p,FORM), est:p.typ||!isMeas(p)}));
+  const eq=build("equal").team, sum=team.reduce((t,m)=>t+m.v,0), legal=sum<=S.cap, win=eq?winT(team,eq):NaN;
+  const exp=Math.round(1e6*d3.mean(poolMaps(),m=>sideSum(team,m)));
+  const pl=S.lobby==="best2"?playsOn(team):null;
+  out.innerHTML=`<dl class="kv">${team.map((m,i)=>`<dt>${m.u}</dt><dd>${fmt(m.v)}${pl?` <span class="muted">· ${pl[i]<.005?"never plays":pl[i]>.995?"plays every map":"plays "+Math.round(pl[i]*100)+"% of maps"}</span>`:""}</dd>`).join("")}
+  <dt>Team</dt><dd>${fmt(sum)} <span class="pill ${isNaN(sum)?"mid":legal?"ok":"no"}">${isNaN(sum)?"needs a global rank":legal?"legal at cap "+fmt(S.cap):"over cap by "+fmt(sum-S.cap)}</span></dd>
+  <dt>Expected team score</dt><dd>${fmt(exp)} per map on ${poolLabel()} (${PLAY()===2?"best two":"all three"})</dd>
+  <dt>Map win vs three cap players</dt><dd>${eq?`${(win*100).toFixed(0)}% (three players ranked #${fmt(eq[0].gr)} each)`:"– (the floor is above a third of the cap)"}</dd>
+  <dt>Skill used</dt><dd>${team.map(m=>`${m.u}: ${m.th.toFixed(2)}${m.est?" (typical / estimated)":""}`).join(" · ")}</dd></dl>
+  ${ins.some(p=>p.gr>maxDataRank)?`<p class="small muted" style="margin-top:.5rem">Ranks beyond #${fmt(maxDataRank)} are outside the data. Their skill is extrapolated from the pp-vs-rank trend.</p>`:""}`;
+}
+
+// ---------- player supply: can the Turkish pool fill the bracket with teams near the cap?
+// Two questions, each player on one team:
+// 1. How many teams can land near the cap, in [cap·(1 − tolerance), cap]? Draft: the strongest player left takes the
+//    cheapest two teammates that bring the team into that window, again and again. Cheapest partners keep strong
+//    players for other teams, so this is close to the most an organiser could build.
+// 2. Keeping only the teams wanted, how close to the cap can they get? The leftover players are swapped in, weakest
+//    team first, to lift each team as close to the cap as possible without going over.
+const SUP = Object.assign({target:16, tol:5, pool:"m", n:80}, store.get("tsi.supply",{}));
+const SUP_SIMS = 200, SUP_CURVE_SIMS = 60;
+function rng(seed){ return ()=>{ seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const tsum = t => t[0].v+t[1].v+t[2].v;
+function draftTeams(list, lo, cap){ // list: [{p, v}] → [[a, b, c], …]
+  let rest=[...list].sort((a,b)=>b.v-a.v); const teams=[];
+  while(rest.length>=3){
+    const a=rest[0], asc=rest.slice(1).reverse(), need=lo-a.v, room=cap-a.v;
+    // the cheapest pair that reaches `need` (two pointers over the ascending rest)
+    let i=0, j=asc.length-1, best=null;
+    while(i<j){ const s=asc[i].v+asc[j].v; if(s>=need){ if(!best||s<best.s) best={s,i,j}; j--; } else i++; }
+    if(!best) break;                         // even the two strongest left can't lift the strongest left: no more teams
+    if(best.s>room){ rest.shift(); continue; } // no pair lands the team inside the window: this player sits out
+    const b=asc[best.j], c=asc[best.i]; teams.push([a,b,c]);
+    rest=rest.filter(x=>x!==a&&x!==b&&x!==c);
+  }
+  return teams;
+}
+// lift teams toward the cap with the players nobody took: weakest team first, the swap that gains the most
+function liftTeams(teams, free, cap){
+  for(let pass=0; pass<8; pass++){ let moved=false;
+    teams.sort((a,b)=>tsum(a)-tsum(b));
+    for(const t of teams){ const s=tsum(t); let best=null;
+      for(let k=0;k<3;k++) for(let f=0;f<free.length;f++){ const ns=s-t[k].v+free[f].v; if(ns<=cap&&ns>s+1&&(!best||ns>best.ns)) best={k,f,ns}; }
+      if(best){ const out=t[best.k]; t[best.k]=free[best.f]; free[best.f]=out; moved=true; } }
+    if(!moved) break; }
+  return teams;
+}
+function bestTeams(list, lo, cap, T){
+  const teams=draftTeams(list,lo,cap), keep=teams.slice(0,T).map(t=>[...t]), used=new Set(keep.flat());
+  liftTeams(keep, list.filter(x=>!used.has(x)), cap);
+  keep.sort((a,b)=>tsum(b)-tsum(a));
+  return {count:teams.length, keep, weakest: keep.length>=T ? tsum(keep[keep.length-1]) : null};
+}
+const supPool = () => SUP.pool==="m" ? P.filter(isMeas) : P;
+// every pool player's value at another cap (skill-pp values move with the cap; the others don't)
+function valuesAt(cap, pool){ const keep=S.cap; S.cap=cap; try{ return pool.map(p=>({p, v:valueOf(p,FORM)})); } finally { S.cap=keep; } }
+function driftAt(cap){ const keep=S.cap; S.cap=cap; try{ return fairness3(FORM,S.K,cap).dev; } finally { S.cap=keep; } }
+// map win of three typical players worth v in all against three equal players at the cap
+function winAtValue(v){ const eq=build("equal").team; if(!eq||!(v>0)) return null; const t={th:thTyp(rankFor(v/3))}; return winT([t,t,t],eq); }
+const qtl = (a,q) => a.length ? a[Math.min(a.length-1, Math.floor(q*(a.length-1)+.5))] : NaN;
+function supplyRun(){
+  const pool=supPool(), n=Math.min(SUP.n, pool.length), T=SUP.target, tol=SUP.tol/100, R=rng(20261130), draws=[];
+  for(let d=0; d<SUP_SIMS; d++){ const idx=pool.map((_,i)=>i);
+    for(let i=0;i<n;i++){ const k=i+Math.floor(R()*(idx.length-i)); [idx[i],idx[k]]=[idx[k],idx[i]]; } draws.push(idx.slice(0,n)); }
+  const at=(cap,sims)=>{ const vals=valuesAt(cap,pool), lo=cap*(1-tol), whole=bestTeams(vals,lo,cap,T);
+    const runs=draws.slice(0,sims).map(ix=>Object.assign(bestTeams(ix.map(i=>vals[i]),lo,cap,T),{ix}));
+    const counts=runs.map(x=>x.count).sort((a,b)=>a-b), weak=runs.filter(x=>x.weakest!=null).map(x=>x.weakest).sort((a,b)=>a-b);
+    return {cap, lo, vals, whole, all:whole.count, runs, counts, med:qtl(counts,.5), p10:qtl(counts,.1), p90:qtl(counts,.9),
+      hit:runs.filter(x=>x.count>=T).length/runs.length, weakMed:weak.length?qtl(weak,.5):null}; };
+  const now=at(S.cap,SUP_SIMS);
+  const c0=$("#cap")?+$("#cap").min:21000, c1=$("#cap")?+$("#cap").max:39000;
+  const curve=d3.range(c0, c1+1, 1000).map(c=>Object.assign(at(c,SUP_CURVE_SIMS),{drift:driftAt(c)}));
+  return {pool, n, now, curve};
+}
+let supTimer=null;
+function scheduleSupply(){ clearTimeout(supTimer); supTimer=setTimeout(renderSupply,60); } // keeps slider drags smooth
+function initSupply(){
+  const box=$("#supplyCtl"); if(!box) return;
+  const pm=P.filter(isMeas).length;
+  $$("#sPool button").forEach(b=>{ b.querySelector(".ct").textContent=fmt(b.dataset.s==="m"?pm:P.length);
+    b.onclick=()=>{ SUP.pool=b.dataset.s; syncSupplyCtl(); renderSupply(); }; });
+  $("#sTarget").oninput=e=>{ const v=Math.round(+e.target.value); if(v>=2&&v<=64){ SUP.target=v; syncSupplyCtl(); renderSupply(); } };
+  $("#sTol").oninput=e=>{ SUP.tol=+e.target.value; syncSupplyCtl(); scheduleSupply(); };
+  $("#sN").oninput=e=>{ SUP.n=+e.target.value; syncSupplyCtl(); scheduleSupply(); };
+  syncSupplyCtl();
+}
+function syncSupplyCtl(){
+  const max=supPool().length; SUP.n=Math.min(Math.max(SUP.n,9),max);
+  $("#sTarget").value=SUP.target; $("#sTol").value=SUP.tol; $("#sN").max=max; $("#sN").value=SUP.n;
+  $("#sTolO").textContent=`${SUP.tol}%`; $("#sNO").textContent=`${SUP.n} of ${max}`;
+  // what "near" costs: a team at the bottom of the window against three equal cap players
+  const lo=S.cap*(1-SUP.tol/100), w=winAtValue(lo);
+  $("#sTolS").textContent=w==null?"":`a team at ${fmt(Math.ceil(lo))} wins about ${Math.round(w*100)}% of maps against a full-cap team`;
+  $$("#sPool button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===SUP.pool));
+  store.set("tsi.supply",SUP);
+}
+function renderSupply(){
+  if(!$("#supply")) return;
+  syncSupplyCtl();
+  const r=supplyRun(), T=SUP.target, nw=r.now, poolName=SUP.pool==="m"?"players with o!TR matches":"TR top-1000 players";
+  const pill=(k,ok)=>`<span class="pill ${ok?"ok":k>=T*.75?"mid":"no"}">${ok?"enough":`${T-k} short`}</span>`;
+  // highest cap on the sweep that still gives the target, for the whole pool and for a typical sign-up list
+  const top=key=>{ let c=null; r.curve.forEach(x=>{ if(x[key]>=T) c=x.cap; }); return c; };
+  const capAll=top("all"), capMed=top("med"), atMed=r.curve.find(x=>x.cap===capMed), wh=nw.whole, dr=typicalDraft(nw);
+  $("#supply").innerHTML=`<div class="card vbox"><span class="small muted">If all ${fmt(r.pool.length)} ${poolName} join</span>
+    <div class="big">${wh.count}<small> teams near the cap</small></div>
+    <span>${pill(wh.count,wh.count>=T)} <span class="small muted">worth ${fmt(Math.ceil(nw.lo))}–${fmt(S.cap)}</span></span>
+    <span class="small muted">${wh.weakest!=null?`The best ${T} of them: the weakest is worth ${fmt(wh.weakest)}. `:""}A ceiling: not everyone signs up.</span></div>
+   <div class="card vbox"><span class="small muted">If ${r.n} of them sign up</span>
+    <div class="big">${Math.round(nw.hit*100)}%<small> of sign-up lists give ${T} teams</small></div>
+    <span>${pill(nw.med,nw.med>=T)} <span class="small muted">${nw.med} near-cap teams typically, ${nw.p10}–${nw.p90} in the middle 80%</span></span>
+    <span class="small muted">${nw.weakMed!=null?`Best ${T} from a typical list: the weakest is worth ${fmt(nw.weakMed)}.`:`No list of ${r.n} gives ${T} near-cap teams.`}${dr.field.length>1?` In the draft below, teams win ${Math.round(d3.min(dr.field)*100)}–${Math.round(d3.max(dr.field)*100)}% of their maps against the rest of the field.`:""}</span></div>
+   <div class="card vbox"><span class="small muted">Highest cap that still gives ${T} teams</span>
+    <div class="big">${capMed?fmt(capMed):"–"}<small>${capMed?` with ${r.n} sign-ups`:` (not even at ${fmt(r.curve[0].cap)})`}</small></div>
+    <span class="small ink2">${capAll?`With the whole pool: up to ${fmt(capAll)}.`:`The whole pool can’t give ${T} near-cap teams at any cap on the slider.`}</span>
+    ${atMed&&!isNaN(atMed.drift)?`<span class="small muted">Average drift of the cap-filling shapes there: ±${(atMed.drift*100).toFixed(1)}%.</span>`:""}</div>`;
+  renderSupplyChart(r); renderDraft(r,dr);
+}
+// a typical sign-up list (median team count; among those, the weakest team closest to the typical one) and how its
+// teams fare against each other: each team's average map win against every other team in the draft
+function typicalDraft(nw){
+  const pick=nw.runs.filter(x=>x.count===nw.med).sort((a,b)=>Math.abs((a.weakest??0)-(nw.weakMed??0))-Math.abs((b.weakest??0)-(nw.weakMed??0)))[0]||nw.runs[0];
+  const ts=pick.keep, sides=ts.map(t=>t.map(m=>m.p));
+  const field=sides.map((a,i)=>sides.length<2?NaN:d3.mean(sides.filter((_,j)=>j!==i),b=>winT(a,b)));
+  return {pick, ts, field};
+}
+function renderSupplyChart(r){
+  const el=$("#supplyChart"); if(!el) return; el.innerHTML="";
+  const W=Math.min(1120,el.clientWidth||900), H=300, m={l:44,r:16,t:14,b:36}, T=SUP.target, cs=r.curve;
+  const x=d3.scaleLinear().domain(d3.extent(cs,d=>d.cap)).range([m.l,W-m.r]);
+  const y=d3.scaleLinear().domain([0,Math.max(T*1.25,d3.max(cs,d=>d.all))]).nice().range([H-m.b,m.t]);
+  const svg=d3.select(el).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%").attr("role","img")
+    .attr("aria-label",`Teams near the cap by cap: whole pool and ${r.n} sign-ups, against a target of ${T}`);
+  svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(Math.min(10,Math.floor(W/90))).tickFormat(d=>fmt(d/1000)+"k"));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
+  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-4).attr("text-anchor","middle").text("team cap");
+  svg.append("text").attr("x",m.l+4).attr("y",m.t+10).text(`teams within ${SUP.tol}% of the cap`);
+  svg.append("path").attr("d",d3.area().x(d=>x(d.cap)).y0(d=>y(d.p10)).y1(d=>y(d.p90)).curve(d3.curveMonotoneX)(cs)).attr("fill","var(--s2)").attr("fill-opacity",.16);
+  svg.append("line").attr("x1",m.l).attr("x2",W-m.r).attr("y1",y(T)).attr("y2",y(T)).attr("stroke","var(--ink-2)").attr("stroke-dasharray","5 4");
+  svg.append("text").attr("x",W-m.r-4).attr("y",y(T)-6).attr("text-anchor","end").text(`${T} teams wanted`).style("fill","var(--ink)");
+  const line=k=>d3.line().x(d=>x(d.cap)).y(d=>y(d[k])).curve(d3.curveMonotoneX)(cs);
+  svg.append("path").attr("d",line("all")).attr("fill","none").attr("stroke","var(--s1)").attr("stroke-width",2);
+  svg.append("path").attr("d",line("med")).attr("fill","none").attr("stroke","var(--s2)").attr("stroke-width",2);
+  svg.append("line").attr("x1",x(S.cap)).attr("x2",x(S.cap)).attr("y1",m.t).attr("y2",H-m.b).attr("stroke","var(--accent)").attr("stroke-width",1.5);
+  svg.append("text").attr("x",x(S.cap)+(x(S.cap)>W-140?-5:5)).attr("y",H-m.b-8).attr("text-anchor",x(S.cap)>W-140?"end":"start").text("cap "+fmt(S.cap)).style("fill","var(--ink)");
+  const hl=svg.append("line").attr("stroke","var(--line)").attr("y1",m.t).attr("y2",H-m.b);
+  svg.append("rect").attr("x",m.l).attr("y",m.t).attr("width",W-m.l-m.r).attr("height",H-m.b-m.t).attr("fill","transparent")
+    .on("mousemove",e=>{ const c=x.invert(d3.pointer(e)[0]), d=cs.reduce((a,b)=>Math.abs(b.cap-c)<Math.abs(a.cap-c)?b:a);
+      hl.attr("x1",x(d.cap)).attr("x2",x(d.cap));
+      showTip(e,`<b>Cap ${fmt(d.cap)}</b><br>Whole pool: ${d.all} teams<br>${r.n} sign-ups: ${d.med} typically (${d.p10}–${d.p90}), ${T}+ in ${Math.round(d.hit*100)}% of lists`+
+        (d.weakMed!=null?`<br>Weakest of the best ${T}: ${fmt(d.weakMed)}`:"")+(isNaN(d.drift)?"":`<br>Average drift: ±${(d.drift*100).toFixed(1)}%`)); })
+    .on("mouseleave",()=>{ hideTip(); hl.attr("x1",-9).attr("x2",-9); });
+  $("#supplyLegend").innerHTML=`<span><i class="sw" style="background:var(--s1)"></i>All ${fmt(r.pool.length)} in the pool join</span><span><i class="sw" style="background:var(--s2)"></i>${r.n} sign-ups, typical list (band: middle 80%)</span><span><i class="sw" style="background:var(--accent)"></i>Current cap</span>`;
+}
+function renderDraft(r,dr){
+  const tb=$("#draft tbody"); if(!tb) return;
+  const T=SUP.target, nw=r.now, eq=build("equal").team, {pick,ts,field}=dr;
+  const list=pick.ix.map(i=>nw.vals[i]), used=new Set(ts.flat());
+  const pct=w=>w==null||isNaN(w)?"–":`<span class="pill ${winCls(w)}">${(w*100).toFixed(0)}%</span>`;
+  tb.innerHTML=ts.length?ts.map((t,i)=>{ const sum=tsum(t), w=eq?winT(t.map(m=>m.p),eq):null;
+    return `<tr><td class="n">${i+1}</td>${t.map(m=>`<td><span class="dm">${m.p.u}</span> <span class="muted small mono">${fmt(m.v)}</span></td>`).join("")}
+      <td class="n"><b>${fmt(sum)}</b> <span class="muted small">${sum<S.cap-1?"−"+fmt(S.cap-sum):"at cap"}</span></td><td class="n">${pct(field[i])}</td><td class="n">${pct(w)}</td></tr>`; }).join("")
+    :`<tr><td colspan="7" class="muted" style="white-space:normal">No team of three from this list lands within ${SUP.tol}% of the cap.</td></tr>`;
+  // sign-ups worth so much that even the two cheapest in the list push the team over the cap
+  const cheap=list.map(x=>x.v).sort((a,b)=>a-b), out=list.filter(x=>x.v+cheap[0]+cheap[1]>S.cap).map(x=>x.p.u);
+  $("#draftNote").textContent=`One of the ${SUP_SIMS} random lists of ${r.n} sign-ups, a typical one: it makes ${pick.count} near-cap team${pick.count===1?"":"s"}; the best ${Math.min(T,ts.length)} are shown, lifted as close to the cap as the other sign-ups allow. ${fmt(list.length-used.size)} sign-ups are left without a team.`+
+    (out.length?` Too expensive for any two others on the list, so they can’t play at this cap: ${out.join(", ")}.`:"");
+}
+
 // ---------- wiring
 // The skill-pp explainer's figures, worked out for the loaded dataset at fixed reference settings
 // (20,000 cap, this dataset's typical pool level, c = 0, pp floor on), so they never go stale.
 function renderSppRef(){
   if(FORM!=="skillpp"||!$("#refCeil")) return;
-  const keep={cap:S.cap,pool:S.pool,poolMode:S.poolMode,c:S.c,ppFloor:S.ppFloor};
+  const keep={cap:S.cap,pool:S.pool,poolMode:S.poolMode,c:S.c,ppFloor:S.ppFloor,limit:S.limit};
   const lvl=+D.pool.median.toFixed(2), pct=x=>(x*100).toFixed(1)+"%", W=["no","one","two","three","four","five","six","seven","eight","nine","ten"];
   const names=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
   try{
-    Object.assign(S,{cap:20000,pool:lvl,poolMode:"level",c:0,ppFloor:true});
+    Object.assign(S,{cap:20000,pool:lvl,poolMode:"level",c:0,ppFloor:true,limit:150000});
     const meas=P.filter(isMeas).sort((x,y)=>y.th-x.th), r1=meas[0], ceil=sppCeiling();
     const bindPP=ppEq()+(ceil-S.cap/2)/SPP.a;           // c = 0: value is straight in skill-pp
     const binders=meas.filter(p=>vPP(sppOf(p))>ceil);
@@ -576,14 +939,15 @@ function renderSppRef(){
 }
 function update(){
   AF=affine(S.K); save(); syncOut(); rowsComputed(); renderTable();
-  if(FORM){renderEq(); renderVerdict(); renderStars(); renderK(); renderTeam();}
+  if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderTeam();} renderK();}
   else {renderRated(); renderMap(); if(S.sel) renderDetail();}
 }
 buildHead();
 if(FORM){
   renderSppRef();
   $("#plist").innerHTML=P.concat(RATED).map(p=>`<option value="${p.u}">`).join("");
-  $("#t1").oninput=renderTeam; $("#t2").oninput=renderTeam;
+  const rt=N===3?renderTeam3:renderTeam; ["#t1","#t2","#t3"].forEach(id=>{if($(id)) $(id).oninput=rt});
+  if(N===3) init3();
 } else {
   renderFacts(); initPredictor(); initRate(); renderPool(); renderPP(); renderTrust();
   fetch("/api/health").then(r=>r.ok?r.json():null).catch(()=>null).then(h=>{if(h&&h.ok) return;
@@ -592,5 +956,5 @@ if(FORM){
     $("#rateBtn").disabled=true;$("#rateU").disabled=true;$("#rateMsg").textContent="Rating players needs the dashboard server (python serve.py, or the hosted copy).";});
 }
 update();
-addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderMap();if(S.sel)renderDetail()},200)});
+addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderMap();if(S.sel)renderDetail();if(N===3)renderSupply()},200)});
 })();

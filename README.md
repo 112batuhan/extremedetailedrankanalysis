@@ -253,6 +253,69 @@ formula by pairing each of the top 20 measured stars with the strongest
 partner the cap allows, against two equal cap-level players, and computing
 the map win rate.
 
+## Teams of three (dashboard)
+
+Each formula page has a teams-of-three sibling (`skillpp3.html`, `rank3.html`,
+`hybrid3.html`, `skill3.html`; **Team size** in the settings bar switches). The
+value formulas are unchanged. What changes:
+
+* the cap has its own setting (default 30,000, the same 10,000 per player);
+* the equal cap team is three players at cap/3 each, and the skill-pp formula's
+  edge bend is anchored there;
+* the skill-pp ceiling is `cap − 2 × value(#150,000)`.
+
+Five ways to spend the cap, each against three equal cap players (teammates are
+typical players for their global rank, the floor is #150,000):
+
+| shape | members |
+|---|---|
+| star + 2 equal | the cap left after the star, split evenly (both at the floor for the strongest stars) |
+| star + high + low | one floor teammate, the other as strong as the cap allows |
+| 3 equal | cap/3 each: the reference team |
+| 2 equal high + 1 low | two equal strong players and one floor teammate |
+| high, mid, low | even value steps: cap/3 in the middle, low halfway to the floor |
+
+Drift is the average |map win − 50%| of the four cap-filling shapes; the star
+shapes are first averaged over the top 20 measured stars. A matrix plays every
+shape against every other, and the team checker takes three players.
+
+**On each map** picks the lobby: *All 3 play* (a map is won by the higher sum of
+three scores, noise √6·σ) or *Best 2 play* (a roster of three where the two with
+the higher expected score on each map play it, a 2v2). On a mappool, measured
+players' skill profiles decide who plays each map. In the Best 2 lobby, a roster's
+third player can cost cap value and never play, so stacked rosters (two high +
+one floor) beat three equal players clearly under every formula.
+
+**Are there enough players for this cap?** (3-player pages) Drafts Turkish players
+into teams of three, one team each. Step one counts the teams that can land within a
+tolerance below the cap (default 5%): the strongest player left takes the cheapest
+two teammates that reach the window, again and again. Step two keeps the teams
+wanted (default 16) and swaps in unused players, weakest team first, to lift each
+as close to the cap as it goes. Sign-ups are 200 random lists drawn from either the
+players with o!TR matches or the whole TR top 1000. The page shows the count for
+the whole pool and for the sign-up lists, the highest cap that still gives the
+target, a cap sweep with each cap's drift, and one typical draft with each team's
+map win against the rest of the field. Players outside the TR top 1000 are not in
+the data, so the cheapest teammate is about TR #1000. That depresses the counts
+at low caps and keeps stars like Raikouhou out when no two players on a list are
+cheap enough.
+
+**Floor rank** (settings bar on every formula page, shared by all of them and by
+both team sizes; default #150,000, from #20,000 to #500,000): the weakest global
+rank a team may register. It sets the skill-pp ceiling (`cap − (N−1) × value(floor)`),
+which partners are legal, and the weakest teammate in the 3-player shapes. A
+lower floor rank (a stronger floor) leaves stars less room: at a 20,000 cap,
+Raikouhou's best 2-player team goes from 77% of maps (#150,000) to 85% (#40,000)
+and 70% (#400,000). The Skill formula's straight-line fit stays on ranks
+#50–#150,000, so moving the floor does not rescale its values. If a floor player
+is worth more than a third of the cap, no team of three can register and the
+page says so. Floors beyond the TR top 1000 (4,866pp) rest on the extrapolated
+pp prior, so the weakest floors are the least certain.
+
+When a third of the cap is worth more than the #1 player (a high K on the rank or
+hybrid formula), the cap no longer binds; the page says so and the fairest-K
+search skips those K.
+
 ## Map predictor (live)
 
 `python serve.py` serves the dashboard at http://localhost:8765 (`PORT` env to

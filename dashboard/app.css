@@ -234,3 +234,65 @@ tr.detail:hover{background:transparent}
 .nav .aux:hover{color:var(--ink)}
 .nav .aux[aria-current=page]{color:var(--ink);border-bottom-color:var(--accent)}
 @media (max-width:640px){.nav .aux{padding:.6rem 0 .7rem}.nav .aux::before{display:none}}
+
+/* team size switch (formula pages): links styled like the segmented buttons */
+.seg a{font:500 .82rem var(--f-body);color:var(--ink-2);text-decoration:none;padding:.35rem .65rem;white-space:nowrap}
+.seg a:hover{color:var(--ink);background:var(--surface-2)}
+.seg a[aria-current=page]{background:var(--ink);color:var(--bg)}
+
+/* teams of three: one card per way of spending the cap */
+.shapes-head{grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:1.5rem}
+.shapes-head h2{grid-column:1}
+.shapes-head .ctl{grid-column:2;grid-row:1 / span 2;align-self:end}
+.shapes-head p{grid-column:1}
+.shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:1rem}
+.shape{display:grid;gap:.7rem;align-content:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1rem 1.1rem}
+.shape.ref{background:var(--surface-2)}
+.shape header{display:flex;justify-content:space-between;align-items:flex-start;gap:.8rem}
+.shape h3{font-size:.98rem;line-height:1.3;padding-top:.2rem}
+.shape .win{display:grid;justify-items:end;gap:.25rem;flex:none}
+.shape .win b{font:600 1.7rem/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.capbar{position:relative;display:flex;height:14px;border-radius:4px;background:var(--surface-2);overflow:visible}
+.shape.ref .capbar{background:var(--surface)}
+.capbar i{display:block;height:100%;box-shadow:inset -2px 0 0 var(--surface)}
+.shape.ref .capbar i{box-shadow:inset -2px 0 0 var(--surface-2)}
+.capbar i:first-child{border-radius:4px 0 0 4px}
+.capbar i:last-child{border-radius:0 4px 4px 0;box-shadow:none}
+.seg-star{background:var(--s2)}
+.seg-high{background:var(--s1)}
+.seg-mid{background:color-mix(in srgb,var(--s1) 62%,var(--surface))}
+.seg-low{background:color-mix(in srgb,var(--s1) 36%,var(--surface))}
+.seg-floor{background:var(--pt-muted)}
+.seg-free{background:repeating-linear-gradient(-45deg,transparent 0 4px,color-mix(in srgb,var(--ink-2) 22%,transparent) 4px 5px);outline:1px dashed var(--line);outline-offset:-1px}
+.capbar .capline{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--bad);border-radius:1px}
+.capbar.empty{height:auto;display:block;padding:.45rem .6rem;border:1px dashed var(--bad);background:transparent;color:var(--bad);font-size:.8rem}
+.mates{list-style:none;margin:0;padding:0;display:grid;gap:.25rem;font-size:.84rem}
+.mates li{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;align-items:center;gap:.55rem}
+.mates .dot{width:10px;height:10px;border-radius:3px}
+.mates .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mates .mono{font-size:.8rem;text-align:right}
+.mates .plays{font-size:.74rem;color:var(--muted);min-width:5.6rem;text-align:right}
+.mates li.bench .nm,.mates li.bench .mono{opacity:.5}
+.mates li.bench .plays{color:var(--warn)}
+/* shape vs shape matrix */
+.tablebox.h2h{max-height:none}
+#h2h thead th{white-space:normal;min-width:7.5rem;vertical-align:bottom;line-height:1.3;cursor:default}
+#h2h thead th:first-child{min-width:10rem;position:sticky;left:0;z-index:2}
+#h2h tbody th{font:500 .84rem var(--f-body);text-align:left;color:var(--ink);background:var(--surface);position:sticky;left:0;z-index:1;border-bottom:1px solid var(--line)}
+#h2h td{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+#h2h td.diag{color:var(--muted);background:var(--surface-2)}
+#h2h tbody tr:hover{background:transparent}
+@media (max-width:640px){.shapes-head{grid-template-columns:1fr}.shapes-head .ctl{grid-column:1;grid-row:auto}}
+
+/* floor rank readout */
+.ctl output.floor-o{white-space:nowrap;min-width:9.5em}
+.floor-o .muted{font-family:var(--f-body);font-size:.8rem}
+
+/* player supply: can the pool fill the bracket near the cap? */
+.card.sim .tools{gap:1rem 2rem;align-items:flex-start}
+.card.sim .ctl .small{margin-top:.15rem}
+#sTarget{width:5.5em;font-family:var(--f-mono)}
+.seg button .ct{font:500 .72rem var(--f-mono);opacity:.7;margin-left:.2rem}
+#draft td .dm{color:var(--ink)}
+#draft tr.extra td{background:var(--surface-2);color:var(--muted)}
+#draft tr.extra td .dm{color:var(--ink-2)}
