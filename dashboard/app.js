@@ -50,10 +50,10 @@ const store = {
 const FLOORS = [20000,30000,40000,50000,60000,75000,100000,125000,150000,200000,250000,300000,400000,500000];
 // a team of three keeps its own cap (default 30,000 = the same 10,000 per player) and its own per-formula settings
 const SH = store.get("tsi.shared",{}), LO = store.get("tsi."+PAGE+(N===3?"3":""),{});
-const S = {cap:(N===3?SH.cap3||30000:SH.cap||20000), lobby:SH.lobby==="best2"?"best2":"all", K:0, pool:SH.pool||+D.pool.median.toFixed(2), poolMode:SH.poolMode||"level",
+const S = {cap:(N===3?SH.cap3||30000:SH.cap||20000), K:0, pool:SH.pool||+D.pool.median.toFixed(2), poolMode:SH.poolMode||"level",
   lam:LO.lam==null?1:LO.lam, c:LO.c||0, ppFloor:LO.ppFloor==null?true:LO.ppFloor,
   f:FORM||"skillpp", A:26911, B:1890, limit:FLOORS.includes(SH.floor)?SH.floor:150000, sel:null, sort:FORM?"v":"th", dir:-1, src:"all", q:""};
-function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode,lobby:S.lobby,floor:S.limit}));
+function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode,floor:S.limit}));
   if(FORM) store.set("tsi."+PAGE+(N===3?"3":""),{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor});}
 const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula"};
 const Kgrid = [0,5,10,20,35,50,75,100,150,200,300,500,750,1000,1500,2000,3000,5000,7500,10000,15000,20000,30000];
@@ -495,9 +495,9 @@ function initRate(){
 // =====================================================================  formula pages
 function renderEq(){
   if(!$("#eqO")) return;
-  const re=rankFor(S.cap/N), pp=ppAt(re), th=thTyp(re), k=PLAY();
+  const re=rankFor(S.cap/N), pp=ppAt(re), th=thTyp(re);
   $("#eqO").textContent=`${N} × #${fmt(re)} · ${fmt(pp)}pp`;
-  $("#eqS").textContent=`${fmt(S.cap/N)} each · ${fmt(Math.round(k*1e6*share(th)/1000))}k per map on ${poolActive()?"the pool":S.pool.toFixed(2)+"★"}`;
+  $("#eqS").textContent=`${fmt(S.cap/N)} each · ${fmt(Math.round(N*1e6*share(th)/1000))}k per map on ${poolActive()?"the pool":S.pool.toFixed(2)+"★"}`;
 }
 function renderVerdict(){
   const d=fairness(FORM,S.K), r1=stars[0], t=starTest(r1), re=rankFor(S.cap/2);
@@ -581,20 +581,11 @@ function renderTeam(){
 // =====================================================================  teams of three (skillpp3, rank3, hybrid3, skill3)
 // A team of three under one cap. Each shape below is a way to spend the cap; every shape meets three equal
 // players worth cap/3 each. Teammates other than the star are typical players for their global rank.
-// Lobby "all": all three play every map, a map is won by the higher sum of three scores.
-// Lobby "best2": a roster of three, the two with the higher expected score on each map play it (2v2).
+// All three play every map; a map is won by the higher sum of three scores.
 // The helpers fairness3 needs are function declarations: the K controls call it while the page is still loading.
-function PLAY(){ return N===3 && S.lobby==="best2" ? 2 : N; }
-function sideSum(team,m){ const s=team.map(p=>shareP(p,m)); if(s.length>PLAY()) s.sort((a,b)=>b-a); let t=0; for(let i=0;i<PLAY();i++) t+=s[i]; return t; }
-function winT(A,B){ const ms=poolMaps(), k=PLAY(); let s=0;
+function sideSum(team,m){ let t=0; for(const p of team) t+=shareP(p,m); return t; }
+function winT(A,B){ const ms=poolMaps(), k=A.length; let s=0;
   for(const m of ms) s+=Phi((sideSum(A,m)-sideSum(B,m))/(Math.sqrt(2*k)*M.sigma)); return s/ms.length; }
-// share of the pool's maps each member plays (best-2 lobby); everyone plays everything in the 3v3 lobby
-// (equal players share the slots: three equal players each play 2/3 of the maps)
-function playsOn(team){ const ms=poolMaps(), c=team.map(()=>0), k=PLAY();
-  for(const m of ms){ const sh=team.map(p=>shareP(p,m)), cut=[...sh].sort((a,b)=>b-a)[k-1], eps=1e-9;
-    const above=sh.filter(x=>x>cut+eps).length, tied=sh.filter(x=>Math.abs(x-cut)<=eps).length;
-    sh.forEach((x,i)=>{ c[i]+= x>cut+eps ? 1 : Math.abs(x-cut)<=eps ? (k-above)/tied : 0; }); }
-  return c.map(x=>x/ms.length); }
 function tm(r,f,K,af){ return {typ:true, gr:r, th:thTyp(r), v:valueTyp(r,f,K,af)}; }
 // a typical teammate worth value v (rank 1 at most), or null when v is below the #limit floor
 function mateFor(v,f,K,af){ return v < valueTyp(S.limit,f,K,af)-1e-6 ? null : tm(rankFor(v,f,K,af),f,K,af); }
@@ -647,7 +638,6 @@ const who = m => m.star ? m.u : `#${fmt(m.gr)}`;
 const isFloor = m => !m.star && m.gr>=S.limit*0.999;
 const whoLong = m => m.star ? `${m.u} <span class="muted">#${fmt(m.gr)}</span>` : `#${fmt(m.gr)} <span class="muted">${fmt(ppAt(m.gr))}pp${isFloor(m)?" · floor":""}</span>`;
 const toneOf = (m,t) => isFloor(m) ? "floor" : t;
-const playTxt = x => x<.005?"never plays":x>.995?"every map":"plays "+Math.round(x*100)+"%";
 let STAR3 = null; // the star in the star shapes (picked in the shapes section or the stars table)
 function pickStar(p){ STAR3=p||stars[0]; store.set("tsi.star3",STAR3.u); if($("#star3")) $("#star3").value=STAR3.u; render3(); }
 function init3(){
@@ -656,12 +646,10 @@ function init3(){
   const sel=$("#star3");
   if(sel){ sel.innerHTML=stars.map(p=>`<option value="${p.u}"${p===STAR3?" selected":""}>${p.u}</option>`).join("");
     sel.onchange=e=>pickStar(stars.find(p=>p.u===e.target.value)); }
-  $$("#lobby button").forEach(b=>b.onclick=()=>{S.lobby=b.dataset.l; update()});
   initSupply();
 }
 function render3(){
   if(!STAR3) STAR3=stars[0];
-  $$("#lobby button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===S.lobby));
   const eq=build("equal").team, all=SHAPES.map(x=>build(x.k,x.star?STAR3:null,S.f,S.K,S.cap,AF,eq));
   scheduleSupply();
   if(!eq){ renderVerdict3(eq); $("#shapes").innerHTML=""; $("#h2h").innerHTML=""; $("#stars3 tbody").innerHTML=""; renderTeam3(); return; }
@@ -677,13 +665,12 @@ function renderVerdict3(eq){
   for(const p of stars.slice(1)) for(const k of ["even","split"]) consider(build(k,p,S.f,S.K,S.cap,AF,eq));
   for(const k of ["pair","ladder"]) consider(build(k,null,S.f,S.K,S.cap,AF,eq));
   const pc=x=>isNaN(x)?"–":"±"+(x*100).toFixed(1)+"%";
-  const lob=S.lobby==="best2"?"the best two of each roster on each map":"all three playing every map";
   $("#verdict").innerHTML=`<div class="card vbox"><span class="small muted">Average drift of the cap-filling shapes</span>
     <div class="big">±${isNaN(d.dev)?"–":(d.dev*100).toFixed(1)}<small>% from 50%</small></div>
     ${d.floorHigh?`<span><span class="pill no">floor too high</span></span><span class="small muted">A #${fmt(S.limit)} player is worth ${fmt(valueTyp(S.limit))}, more than a third of the cap (${fmt(S.cap/3)}), so no team of three can register. Lower the floor rank or raise the cap.</span>`:
     d.slack?`<span><span class="pill no">cap does not bind</span></span><span class="small muted">A third of the cap (${fmt(S.cap/3)}) is worth more than the #1 player at these settings, so any three players fit and the cap can’t be judged. Lower K or the cap.</span>`:
     `<span><span class="pill ${cls}">${cls==="ok"?"fair":cls==="mid"?"close":"uneven"}</span> <span class="small muted">${d.blocked?d.blocked+" of 20 stars cannot register":"all 20 stars can register"}</span></span>
-    <span class="small muted">Star + 2 equal ${pc(d.parts.even)}, star + high + low ${pc(d.parts.split)}, 2 high + low ${pc(d.parts.pair)}, ladder ${pc(d.parts.ladder)}, with ${lob}.</span>`}</div>
+    <span class="small muted">Star + 2 equal ${pc(d.parts.even)}, star + high + low ${pc(d.parts.split)}, 2 high + low ${pc(d.parts.pair)}, ladder ${pc(d.parts.ladder)}.</span>`}</div>
    <div class="card vbox"><span class="small muted">${r1.u} + 2 equal teammates</span>
     <div class="big">${e.legal?(e.win*100).toFixed(0)+"<small>% of maps</small>":"<small>cannot register</small>"}</div>
     <span class="small ink2">${e.legal?`Two #${fmt(e.team[1].gr)} teammates (${fmt(ppAt(e.team[1].gr))}pp) vs three players ranked #${fmt(eq[0].gr)}.`
@@ -703,13 +690,12 @@ function capBar(r,tones){
 }
 function renderShapes(all,eq){
   const el=$("#shapes"); if(!el) return;
-  const best2=S.lobby==="best2";
   const spread=k=>{const w=stars.map(p=>build(k,p,S.f,S.K,S.cap,AF,eq).win).filter(x=>x!=null); return w.length>1?[Math.min(...w),Math.max(...w),w.length]:null};
-  el.innerHTML=all.map(r=>{const sh=SHAPE[r.k], pl=r.legal&&best2?playsOn(r.team):null, sp=sh.star?spread(r.k):null, ref=r.k==="equal";
+  el.innerHTML=all.map(r=>{const sh=SHAPE[r.k], sp=sh.star?spread(r.k):null, ref=r.k==="equal";
     return `<article class="shape${ref?" ref":""}">
       <header><h3>${sh.name(STAR3.u)}</h3><div class="win"><b class="mono">${ref?"50%":r.legal?(r.win*100).toFixed(0)+"%":"–"}</b><span class="pill ${ref?"ok":winCls(r.win)}">${ref?"reference":winWord(r.win)}</span></div></header>
       ${capBar(r,sh.tones)}
-      ${r.team?`<ul class="mates">${r.team.map((m,i)=>`<li class="${pl&&pl[i]<.005?"bench":""}"><i class="dot seg-${toneOf(m,sh.tones[i])}"></i><span class="nm">${whoLong(m)}</span><span class="mono">${fmt(m.v)}</span>${pl?`<span class="plays">${playTxt(pl[i])}</span>`:""}</li>`).join("")}</ul>`:""}
+      ${r.team?`<ul class="mates">${r.team.map((m,i)=>`<li><i class="dot seg-${toneOf(m,sh.tones[i])}"></i><span class="nm">${whoLong(m)}</span><span class="mono">${fmt(m.v)}</span></li>`).join("")}</ul>`:""}
       <p class="small muted">${sh.desc}${sp?(()=>{const lo=(sp[0]*100).toFixed(0), hi=(sp[1]*100).toFixed(0), who=sp[2]===stars.length?`the top ${sp[2]} stars`:`the ${sp[2]} top-${stars.length} stars who can register`;
         return lo===hi?` About ${lo}% of maps for each of ${who}.`:` Across ${who}: ${lo}–${hi}% of maps.`})():""}</p>
     </article>`}).join("");
@@ -740,10 +726,9 @@ function renderTeam3(){
   const team=ins.map(p=>({u:p.u, gr:p.gr, th:thOf(p), sk:isMeas(p)?p.sk:null, v:valueOf(p,FORM), est:p.typ||!isMeas(p)}));
   const eq=build("equal").team, sum=team.reduce((t,m)=>t+m.v,0), legal=sum<=S.cap, win=eq?winT(team,eq):NaN;
   const exp=Math.round(1e6*d3.mean(poolMaps(),m=>sideSum(team,m)));
-  const pl=S.lobby==="best2"?playsOn(team):null;
-  out.innerHTML=`<dl class="kv">${team.map((m,i)=>`<dt>${m.u}</dt><dd>${fmt(m.v)}${pl?` <span class="muted">· ${pl[i]<.005?"never plays":pl[i]>.995?"plays every map":"plays "+Math.round(pl[i]*100)+"% of maps"}</span>`:""}</dd>`).join("")}
+  out.innerHTML=`<dl class="kv">${team.map((m,i)=>`<dt>${m.u}</dt><dd>${fmt(m.v)}</dd>`).join("")}
   <dt>Team</dt><dd>${fmt(sum)} <span class="pill ${isNaN(sum)?"mid":legal?"ok":"no"}">${isNaN(sum)?"needs a global rank":legal?"legal at cap "+fmt(S.cap):"over cap by "+fmt(sum-S.cap)}</span></dd>
-  <dt>Expected team score</dt><dd>${fmt(exp)} per map on ${poolLabel()} (${PLAY()===2?"best two":"all three"})</dd>
+  <dt>Expected team score</dt><dd>${fmt(exp)} per map on ${poolLabel()} (all three play)</dd>
   <dt>Map win vs three cap players</dt><dd>${eq?`${(win*100).toFixed(0)}% (three players ranked #${fmt(eq[0].gr)} each)`:"– (the floor is above a third of the cap)"}</dd>
   <dt>Skill used</dt><dd>${team.map(m=>`${m.u}: ${m.th.toFixed(2)}${m.est?" (typical / estimated)":""}`).join(" · ")}</dd></dl>
   ${ins.some(p=>p.gr>maxDataRank)?`<p class="small muted" style="margin-top:.5rem">Ranks beyond #${fmt(maxDataRank)} are outside the data. Their skill is extrapolated from the pp-vs-rank trend.</p>`:""}`;
@@ -989,7 +974,7 @@ function renderDraft(r,dr){
 
 // =====================================================================  drafted teams, 3v3 (draft3.html)
 // No cap and no value formula. 48 players qualify on an individual qualifier: seeds 1–16 are pot 1 and captain a
-// team, 17–32 are pot 2, 33–48 pot 3. Captains draft in two snake rounds: 1 → 16 from pot 3, then 16 → 1 from pot 2.
+// team, 17–32 are pot 2, 33–48 pot 3. Captains draft in two snake rounds: 16 → 1 from pot 2, then 1 → 16 from pot 3.
 // A team is three players and all three play every map (3v3).
 // Two kinds of randomness, both set by the visitor:
 //  · who signs up: n players drawn at random from the pool (by default everyone in it), as in the cap pages' supply check
@@ -998,7 +983,12 @@ function renderDraft(r,dr){
 // Captains take the strongest player left in the pot (expected score on the pool). Each setting runs DX_RUNS drafts,
 // and the same sign-up lists again with a qualifier that ranks by skill alone, as a reference.
 const DX_KEY="tsi.draftsim", DX_RUNS=200, Q_MAPS=6, QUAL=48, CAPS=16;
-const DX=Object.assign({pool:"m", n:null, luck:100}, store.get(DX_KEY,{}));
+const DX=Object.assign({pool:"m", n:null, luck:100, floor:false}, store.get(DX_KEY,{}));
+// Skill-pp floor: a measured player who scores below what their pp predicts is counted at the skill a typical player
+// with their pp has (the cap pages' floor, on skill instead of value), in the qualifier, the picks and the map wins alike
+const dxFloored = p => DX.floor && isMeas(p) && thFromPP(ownPP(p)) > p.th;
+const dxTh = p => dxFloored(p) ? thFromPP(ownPP(p)) : p.th;
+const dxFloorTag = p => dxFloored(p) ? ` <span class="pill mid" title="Scores like ${fmt(skillPP(p.th))}pp, counted at own ${fmt(ownPP(p))}pp">pp floor</span>` : "";
 let DX_VIEW=null, DLAST=null, dxTimer=null; // DX_VIEW: the run shown in the draft table (null = the typical one)
 const DXP={sort:"th", dir:-1};               // sort of the players table
 const dxPool=()=>DX.pool==="m"?P.filter(isMeas):P;
@@ -1014,8 +1004,8 @@ function dxOnce(ix, e, sh, k, sd, R){
   const seeds=ix.map(i=>({i, q:e[i]+(sd?sd*gauss(R):0)})).sort((a,b)=>b.q-a.q).slice(0,QUAL).map(x=>x.i);
   const byE=(a,b)=>e[b]-e[a], p2=seeds.slice(CAPS,2*CAPS).sort(byE), p3=seeds.slice(2*CAPS).sort(byE);
   const teams=seeds.slice(0,CAPS).map(c=>[c]);
-  for(let c=0;c<CAPS;c++) teams[c].push(p3.shift());
   for(let c=CAPS-1;c>=0;c--) teams[c].push(p2.shift());
+  for(let c=0;c<CAPS;c++) teams[c].push(p3.shift());
   // a team's side on a map: the sum of its three expected scores
   const side=teams.map(t=>{ const s=new Float64Array(k);
     for(let m=0;m<k;m++) s[m]=sh[t[0]][m]+sh[t[1]][m]+sh[t[2]][m]; return s; });
@@ -1027,7 +1017,7 @@ function dxOnce(ix, e, sh, k, sd, R){
 function dxSim(){
   const pool=dxPool(), extra=dxExtra(), n=dxN(), cand=n>pool.length?pool.concat(extra):pool, whole=n>=cand.length;
   const ms=poolMaps(), k=ms.length;
-  const sh=cand.map(p=>Float64Array.from(ms,m=>shareP(p,m))), e=sh.map(s=>s.reduce((a,b)=>a+b,0)/k);
+  const sh=cand.map(p=>{ const th=dxTh(p); return Float64Array.from(ms,m=>shareM(th+skAdj(p,m),m)); }), e=sh.map(s=>s.reduce((a,b)=>a+b,0)/k);
   const R=rng(20261130), RQ=rng(7), sd=qSd(), all=cand.map((_,i)=>i), runs=[], base=[]; let b0=null;
   for(let r=0;r<DX_RUNS;r++){
     const ix=whole?all:drawSignups(n,R,pool.length,extra.length);
@@ -1060,6 +1050,7 @@ function initDraftSim(){
     b.onclick=()=>{ DX.pool=b.dataset.s; DX.n=null; DX_VIEW=null; syncDx(); scheduleDraftSim(); }; });
   $("#dxN").oninput=e=>{ const v=+e.target.value; DX.n=v===dxPool().length?null:v; DX_VIEW=null; syncDx(); scheduleDraftSim(); };
   $("#dxLuck").oninput=e=>{ DX.luck=+e.target.value; DX_VIEW=null; syncDx(); scheduleDraftSim(); };
+  $("#dxFloor").onchange=e=>{ DX.floor=e.target.checked; DX_VIEW=null; syncDx(); scheduleDraftSim(); };
   $("#dxAnother").onclick=()=>{ if(!DLAST) return; let i; do i=Math.floor(Math.random()*DX_RUNS); while(i===(DX_VIEW??DLAST.typical)); DX_VIEW=i; renderDxTeams(DLAST); };
   $("#dxTypical").onclick=()=>{ DX_VIEW=null; if(DLAST) renderDxTeams(DLAST); };
   syncDx();
@@ -1075,6 +1066,7 @@ function syncDx(){
   lo.title=DX.luck?`Each qualifier result swings by about ${sw}k per map (one standard deviation) on a ${Q_MAPS}-map qualifier`:"No luck: the strongest sign-ups qualify, in order";
   $("#dxLuck").setAttribute("aria-valuetext",DX.luck?`${DX.luck}%, a ${sw}k swing per map`:"0%, qualifier by skill alone");
   $$("#dxPool button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===DX.pool));
+  $("#dxFloor").checked=DX.floor;
   store.set(DX_KEY,DX);
 }
 function scheduleDraftSim(){ clearTimeout(dxTimer); dxTimer=setTimeout(renderDx,60); } // keeps slider drags smooth
@@ -1091,7 +1083,7 @@ function renderDxVerdict(r){
    <div class="card vbox"><span class="small muted">Seed 1’s team against seed 16’s</span>
     <div class="big">${Math.round(r.top16*100)}<small>% of maps</small></div>
     <span class="small ink2">Against the field, seed 1 wins ${pct0(s1.mean)} and seed 16 ${pct0(s16.mean)}.</span>
-    <span class="small muted">Seed 1 has the strongest captain and the first pick from pot 3. Seed 16 has the weakest captain but the first pick from pot 2.</span></div>
+    <span class="small muted">Seed 16 has the weakest captain but the first pick from pot 2. Seed 1 has the strongest captain and the first pick from pot 3.</span></div>
    <div class="card vbox"><span class="small muted">Who qualifies</span>
     <div class="big">${Math.round(r.inTop)}<small> of the ${QUAL} strongest sign-ups</small></div>
     <span class="small ink2">The weakest qualifier is typically the #${r.weakMed} strongest of ${r.n} sign-ups.</span>
@@ -1158,14 +1150,15 @@ function renderDxTeams(r){
   const tb=$("#dxTeams tbody"); if(!tb) return;
   const ix=DX_VIEW??r.typical, run=r.runs[ix], seedOf=new Map(run.seeds.map((x,s)=>[x,s]));
   const cell=ci=>{ const p=r.cand[ci], s=seedOf.get(ci), rk=run.rk.get(ci);
-    return `<td><span class="dm">${p.u}</span>${isMeas(p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${rk>=QUAL?` <span class="luck" title="The #${rk+1} strongest of ${r.n} sign-ups, through as seed ${s+1} on qualifier luck">lucky</span>`:""}
+    return `<td><span class="dm">${p.u}</span>${isMeas(p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${dxFloorTag(p)}${rk>=QUAL?` <span class="luck" title="The #${rk+1} strongest of ${r.n} sign-ups, through as seed ${s+1} on qualifier luck">lucky</span>`:""}
       <span class="mono small str" title="Global rank and pp">#${fmt(p.gr)} · ${fmt(p.pp)}pp</span> <span class="muted small mono" title="Qualifier seed">Q${s+1}</span></td>`; };
   tb.innerHTML=run.teams.map((t,c)=>{
     return `<tr><td class="n">${c+1}</td>${t.map(cell).join("")}<td class="n"><span class="pill ${winCls(run.field[c])}">${pct0(run.field[c])}</span></td></tr>`; }).join("");
   const lucky=run.seeds.filter(i=>run.rk.get(i)>=QUAL).length;
   $("#dxTeamsNote").textContent=`Draft ${ix+1} of ${DX_RUNS}${DX_VIEW==null?", a typical one: its spread from 50% is the median":""}. `+
     `${r.whole?`Everyone in the pool signed up (${r.n})`:`${r.n} random sign-ups`}; ${lucky?`${lucky} qualified on luck from outside the ${QUAL} strongest`:`the ${QUAL} strongest qualified`}. `+
-    `Teams win ${pct0(d3.min(run.field))}–${pct0(d3.max(run.field))} of their maps against the rest.`;
+    `Teams win ${pct0(d3.min(run.field))}–${pct0(d3.max(run.field))} of their maps against the rest.`+
+    (DX.floor?(n=>` ${n} of the ${QUAL} qualifiers ${n===1?"is":"are"} counted at the skill-pp floor.`)(run.seeds.filter(i=>dxFloored(r.cand[i])).length):"");
   $("#dxTypical").disabled=DX_VIEW==null;
   // everyone signs up and the qualifier has no luck: all drafts are the same one
   const same=r.whole&&!DX.luck, an=$("#dxAnother"); an.disabled=same;
@@ -1175,12 +1168,12 @@ function renderDxPlayers(r){
   const tb=$("#dxPlayers tbody"); if(!tb) return;
   const cols=[["u","Player"],["th","Skill",1],...(r.whole?[]:[["s","Signs up",1]]),["q","Qualifies",1],["p1","Pot 1",1],["p2","Pot 2",1],["p3","Pot 3",1],["fw","Team vs field",1]];
   if(r.whole&&DXP.sort==="s") DXP.sort="th";
-  const rows=[...r.per.values()].filter(o=>o.q>0).map(o=>({p:o.p, u:o.p.u, th:o.p.th, s:o.s/DX_RUNS, q:o.q/o.s, p1:o.pot[0]/o.s, p2:o.pot[1]/o.s, p3:o.pot[2]/o.s, fw:o.fw/o.q}));
+  const rows=[...r.per.values()].filter(o=>o.q>0).map(o=>({p:o.p, u:o.p.u, th:dxTh(o.p), s:o.s/DX_RUNS, q:o.q/o.s, p1:o.pot[0]/o.s, p2:o.pot[1]/o.s, p3:o.pot[2]/o.s, fw:o.fw/o.q}));
   const k=DXP.sort; rows.sort((a,b)=>(typeof a[k]==="string"?a[k].localeCompare(b[k]):a[k]-b[k])*DXP.dir);
   $("#dxPlayers thead tr").innerHTML=cols.map(([k2,h,n])=>`<th data-k="${k2}"${n?' class="n"':""}${k2===k?` aria-sort="${DXP.dir<0?"descending":"ascending"}"`:""}>${h}</th>`).join("");
   $$("#dxPlayers thead th").forEach(th=>th.onclick=()=>{ const k2=th.dataset.k; if(DXP.sort===k2) DXP.dir*=-1; else { DXP.sort=k2; DXP.dir=k2==="u"?1:-1; } renderDxPlayers(r); });
   const pc=x=>x<.005?`<span class="muted">–</span>`:pct0(x);
-  tb.innerHTML=rows.map(o=>`<tr><td>${o.u}${isMeas(o.p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}</td><td class="n">${o.th.toFixed(2)}</td>${r.whole?"":`<td class="n">${pct0(o.s)}</td>`}
+  tb.innerHTML=rows.map(o=>`<tr><td>${o.u}${isMeas(o.p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${dxFloorTag(o.p)}</td><td class="n">${o.th.toFixed(2)}</td>${r.whole?"":`<td class="n">${pct0(o.s)}</td>`}
     <td class="n">${pc(o.q)}</td><td class="n">${pc(o.p1)}</td><td class="n">${pc(o.p2)}</td><td class="n">${pc(o.p3)}</td><td class="n"><span class="pill ${winCls(o.fw)}">${pct0(o.fw)}</span></td></tr>`).join("");
   $("#dxPCount").textContent=`${rows.length} players qualify in at least one of the ${DX_RUNS} drafts`;
 }

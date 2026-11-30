@@ -28,8 +28,8 @@
   <p class="lede">No cap and no player values: 48 players qualify on their own, the top 16 become captains and draft their teams. This page runs the draft 200 times and shows how even the teams come out, and how much a lucky qualifier changes it.</p>
   <dl class="rules" aria-label="Draft rules">
     <div><dt><i class="pot pot-1"></i>Pot 1</dt><dd>Qualifier seeds 1–16</dd><dd class="rd">Captains. The seed sets the pick order.</dd></div>
-    <div><dt><i class="pot pot-2"></i>Pot 2</dt><dd>Seeds 17–32</dd><dd class="rd">Round 2: captain 16 → 1</dd></div>
-    <div><dt><i class="pot pot-3"></i>Pot 3</dt><dd>Seeds 33–48</dd><dd class="rd">Round 1: captain 1 → 16</dd></div>
+    <div><dt><i class="pot pot-2"></i>Pot 2</dt><dd>Seeds 17–32</dd><dd class="rd">Round 1: captain 16 → 1</dd></div>
+    <div><dt><i class="pot pot-3"></i>Pot 3</dt><dd>Seeds 33–48</dd><dd class="rd">Round 2: captain 1 → 16</dd></div>
   </dl>
   <p class="small muted">A team is its captain and two picks. All three play every map.</p>
 </header>
@@ -49,6 +49,7 @@
       </div></div>
     <div class="ctl"><label for="dxN">Sign-ups</label><div class="row"><input id="dxN" type="range" min="48" step="1"><output id="dxNO"></output></div></div>
     <div class="ctl"><label for="dxLuck">Qualifier luck</label><div class="row"><input id="dxLuck" type="range" min="0" max="200" step="10" value="100"><output id="dxLuckO"></output></div></div>
+    <div class="ctl"><label for="dxFloor">Skill-pp floor</label><div class="row"><input id="dxFloor" type="checkbox"><span class="small ink2" style="white-space:nowrap">never below own pp</span></div></div>
   </div>
 </div>
 
@@ -77,7 +78,7 @@
   <div class="card"><div class="draft-head"><p class="small muted" id="dxTeamsNote"></p>
       <div class="draft-ctl"><button type="button" class="btn" id="dxAnother">Show another draft</button>
         <button type="button" class="btn ghost" id="dxTypical">Back to typical</button></div></div>
-    <div class="tablebox" style="max-height:none;margin-top:.7rem"><table id="dxTeams"><thead><tr><th class="n">Seed</th><th><i class="pot pot-1"></i> Captain</th><th><i class="pot pot-3"></i> Round 1</th><th><i class="pot pot-2"></i> Round 2</th><th class="n" title="Average map win against the other 15 teams">vs the field</th></tr></thead><tbody></tbody></table></div>
+    <div class="tablebox" style="max-height:none;margin-top:.7rem"><table id="dxTeams"><thead><tr><th class="n">Seed</th><th><i class="pot pot-1"></i> Captain</th><th><i class="pot pot-2"></i> Round 1</th><th><i class="pot pot-3"></i> Round 2</th><th class="n" title="Average map win against the other 15 teams">vs the field</th></tr></thead><tbody></tbody></table></div>
     <p class="small muted" style="margin-top:.6rem">After each name: global rank, pp and Q, the qualifier seed. Captains always take the strongest player left in the pot by the model’s skill, which mostly follows pp but not always. <span class="luck">lucky</span> marks a player who would not have qualified on skill alone: outside the 48 strongest sign-ups.</p></div>
 </section>
 
@@ -93,7 +94,8 @@
   <div class="card prose">
     <p><b>Sign-ups.</b> By default everyone in the pool signs up: the players with o!TR matches in the selected data window, or the whole TR top 1000. Lower <b>Sign-ups</b> to draw a random list instead, a fresh one for each of the 200 drafts. Past the players with matches, players estimated from pp top the list up.</p>
     <p><b>The qualifier.</b> Each sign-up’s qualifier result is their expected score on the pool plus a random swing. At 100% luck the swing is the model’s own score noise, averaged over a 6-map qualifier: the spread real tournament scores show around what the model expects. At 0% the 48 strongest sign-ups qualify in order of strength. Seeds 1–16 form pot 1, 17–32 pot 2 and 33–48 pot 3.</p>
-    <p><b>The draft.</b> Captains pick in two snake rounds: 1 → 16 from pot 3, then 16 → 1 from pot 2. Each captain takes the strongest player left in that pot by expected score on the pool. Captains see true strength, not the qualifier seed, so a lucky qualifier is picked late.</p>
+    <p><b>The draft.</b> Captains pick in two snake rounds: 16 → 1 from pot 2, then 1 → 16 from pot 3. Each captain takes the strongest player left in that pot by expected score on the pool. Captains see true strength, not the qualifier seed, so a lucky qualifier is picked late.</p>
+    <p><b>Skill-pp floor.</b> Off by default. Turned on, a player with o!TR matches who scores below what their pp predicts is counted at the skill a typical player with their pp has, as the skill-pp floor does on the cap pages. Here there is no value to set, so the raised skill is used everywhere: in the qualifier, in the captains’ picks and in map wins. It assumes the model underrates these players rather than that their pp overrates them. Their style adjustments stay on top. A <span class="pill mid">pp floor</span> tag marks them.</p>
     <p><b>Map wins.</b> All three players play every map, and a map goes to the higher sum of three scores, each carrying the model’s noise, exactly as on the cap pages. A team’s number is its average map win against the other 15 teams in its draft.</p>
     <p><b>What it leaves out.</b> Captains here draft greedily and agree on who is strongest. Real captains draft for chemistry, schedule and the pool, and misjudge players. Players outside the TR top 1000 are not in the data.</p>
   </div>

@@ -40,11 +40,6 @@
         <button type="button" data-p="level" aria-pressed="true">Star level</button>
         <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
       </div></div>
-    <div class="ctl"><label>On each map</label>
-      <div class="seg" id="lobby" role="group" aria-label="Who plays each map">
-        <button type="button" data-l="all" aria-pressed="true">All 3 play</button>
-        <button type="button" data-l="best2" aria-pressed="false">Best 2 play</button>
-      </div></div>
     <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
       <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
       <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
@@ -133,9 +128,8 @@
   <div class="card prose">
     <p><b>The rank formula with three players.</b> Values are the same as on the 2-player page; only the cap and the equal team change. Because the rank curve bends, two teams with the same value sum can differ in strength: compare the four cap-filling shapes. The fairest K for teams of three is found on that average and can differ from the 2-player one.</p>
     <p><b>The cap.</b> The default is 30,000, the same 10,000 per player as a 20,000 cap for two. It is kept apart from the 2-player cap, so both pages remember their own.</p>
-    <p><b>Who plays.</b> With <b>All 3 play</b>, a map is won by the higher sum of three scores. Each score carries the model’s noise, so a sum of six scores is a little noisier than a 2v2 and a given skill gap decides slightly fewer maps. With <b>Best 2 play</b>, each roster of three sends its two players with the higher expected score on that map, and a map is a 2v2. On a mappool, measured players’ skill profiles count, so who plays can change from map to map.</p>
+    <p><b>Who plays.</b> All three players play every map, and a map is won by the higher sum of three scores. Each score carries the model’s noise, so a sum of six scores is a little noisier than a 2v2 and a given skill gap decides slightly fewer maps.</p>
     <p><b>The shapes.</b> Star shapes use the star picked above; the drift averages each star shape over the top 20 measured stars. <i>Star + 2 equal</i> splits what is left after the star evenly. <i>Star + high + low</i> takes one teammate at the <span data-floor>#150,000</span> floor and the other as strong as the cap allows. <i>2 equal high + 1 low</i> does the same without a star. <i>High, mid, low</i> is a moderate spread with even value steps. When the star is strong enough, both equal teammates land on the floor: that is the team the cap forces on the strongest players.</p>
-    <p><b>Why the lobby matters.</b> In a Best 2 lobby the weakest member of a roster may never play, yet their value still counts toward the cap. A roster that parks its value in two strong players and fills the third slot cheaply then plays every map with its two best. Compare <i>2 equal high + 1 low</i> in both lobbies.</p>
   </div>
 </section>
 </main>

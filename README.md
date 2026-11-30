@@ -279,12 +279,9 @@ Drift is the average |map win − 50%| of the four cap-filling shapes; the star
 shapes are first averaged over the top 20 measured stars. A matrix plays every
 shape against every other, and the team checker takes three players.
 
-**On each map** picks the lobby: *All 3 play* (a map is won by the higher sum of
-three scores, noise √6·σ) or *Best 2 play* (a roster of three where the two with
-the higher expected score on each map play it, a 2v2). On a mappool, measured
-players' skill profiles decide who plays each map. In the Best 2 lobby, a roster's
-third player can cost cap value and never play, so stacked rosters (two high +
-one floor) beat three equal players clearly under every formula.
+All three players play every map, and a map is won by the higher sum of three
+scores (noise √6·σ). Because the skill-pp value is a straight line in expected
+score, equal value sums still mean equal expected team scores with three players.
 
 **Are there enough players for this cap?** (every formula page, 2- and 3-player,
 each team size with its own settings) Drafts Turkish players into teams, one team
@@ -321,8 +318,8 @@ search skips those K.
 
 A second tournament format, with no cap and no player values: 48 players qualify
 on an individual qualifier. Seeds 1–16 are pot 1 and captain a team, 17–32 are
-pot 2, 33–48 are pot 3. Captains draft in two snake rounds: 1 → 16 from pot 3,
-then 16 → 1 from pot 2. A team is three players and all three play every map.
+pot 2, 33–48 are pot 3. Captains draft in two snake rounds: 16 → 1 from pot 2,
+then 1 → 16 from pot 3. A team is three players and all three play every map.
 
 The page runs the draft 200 times per setting and averages the runs. Two
 settings add randomness:
@@ -331,6 +328,7 @@ settings add randomness:
 |---|---|
 | Sign-ups | everyone in the pool (players with o!TR matches, or the TR top 1000) by default; lower it to draw a random list per draft |
 | Qualifier luck | a sign-up's qualifier result is their expected score on the pool plus noise: luck × the model's score noise (σ = 0.137) averaged over a 6-map qualifier. 0% seeds by skill alone; 100% is about ±56k per map |
+| Skill-pp floor | off by default; on, a measured player who scores below what their pp predicts is counted at the typical skill for their pp (the cap pages' floor, applied to skill), in the qualifier, the picks and map wins alike |
 
 Captains take the strongest player left in the pot by expected score on the pool.
 Each team's number is its average map win against the other 15 teams in its
