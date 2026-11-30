@@ -120,7 +120,10 @@
   <div class="verdict" id="supply"></div>
   <div class="card"><div class="legend" id="supplyLegend"></div><div id="supplyChart"></div>
     <p class="small muted">Hover for each cap’s numbers and its average drift from 50%. Players outside the TR top 1000 aren’t in the data, so the cheapest teammate here is about TR #1000 (4,866pp). That is why the count falls at low caps, where teams need cheaper players than the data holds, and why a star too expensive for any two players on the list sits out. Weaker Turkish sign-ups would lift the left side of the curve and let those stars play.</p></div>
-  <div class="card"><h3>A draft from one sign-up list</h3>
+  <div class="card"><div class="draft-head"><h3>A draft from one sign-up list</h3>
+      <div class="draft-ctl"><div class="ctl"><label for="draftPick">Sign-up list</label><select id="draftPick"></select></div>
+        <button type="button" class="btn" id="draftNew">New random list</button>
+        <button type="button" class="btn ghost" id="draftClear">Clear saved lists</button></div></div>
     <p class="small muted" id="draftNote" style="margin:.3rem 0 .6rem"></p>
     <div class="tablebox" style="max-height:420px"><table id="draft"><thead><tr><th class="n">#</th><th>Player</th><th>Player</th><th>Player</th><th class="n">Team value</th><th class="n" title="Average map win against every other team in this draft">vs the field</th><th class="n" title="Map win against three typical players worth a third of the cap each">vs 3 equal cap players</th></tr></thead><tbody></tbody></table></div></div>
 </section>

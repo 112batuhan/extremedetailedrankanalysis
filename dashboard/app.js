@@ -796,6 +796,17 @@ function bestTeams(list, lo, cap, T){
   return {count:teams.length, keep, weakest: keep.length>=T ? tsum(keep[keep.length-1]) : null};
 }
 const supPool = () => SUP.pool==="m" ? P.filter(isMeas) : P;
+// When more players sign up than the active pool holds, estimated players (TR top 1000 without o!TR matches, skill
+// interpolated from pp) top the list up. The TR top 1000 pool already holds them, so it never needs a top-up.
+const supExtra = () => SUP.pool==="m" ? P.filter(p=>!isMeas(p)) : [];
+const supMax = () => supPool().length + supExtra().length;
+// n sign-ups as indices into pool.concat(extra): from the pool alone while it is big enough; past that, the whole
+// pool plus random estimated players
+function drawSignups(n, rand, nPool, nExtra){
+  const pick=(len,k,off)=>{ const idx=Array.from({length:len},(_,i)=>i);
+    for(let i=0;i<k;i++){ const j=i+Math.floor(rand()*(len-i)); [idx[i],idx[j]]=[idx[j],idx[i]]; } return idx.slice(0,k).map(i=>i+off); };
+  return n<=nPool ? pick(nPool,n,0) : pick(nPool,nPool,0).concat(pick(nExtra,Math.min(n-nPool,nExtra),nPool));
+}
 // every pool player's value at another cap (skill-pp values move with the cap; the others don't)
 function valuesAt(cap, pool){ const keep=S.cap; S.cap=cap; try{ return pool.map(p=>({p, v:valueOf(p,FORM)})); } finally { S.cap=keep; } }
 function driftAt(cap){ const keep=S.cap; S.cap=cap; try{ return (N===3?fairness3(FORM,S.K,cap):fairness(FORM,S.K,cap)).dev; } finally { S.cap=keep; } }
@@ -805,10 +816,10 @@ function eqSide(){ if(N===3) return build("equal").team; const t={th:thTyp(rankF
 function winAtValue(v){ const eq=eqSide(); if(!eq||!(v>0)) return null; const t={th:thTyp(rankFor(v/N))}; return winT(Array(N).fill(t),eq); }
 const qtl = (a,q) => a.length ? a[Math.min(a.length-1, Math.floor(q*(a.length-1)+.5))] : NaN;
 function supplyRun(){
-  const pool=supPool(), n=Math.min(SUP.n, pool.length), T=SUP.target, tol=SUP.tol/100, R=rng(20261130), draws=[];
-  for(let d=0; d<SUP_SIMS; d++){ const idx=pool.map((_,i)=>i);
-    for(let i=0;i<n;i++){ const k=i+Math.floor(R()*(idx.length-i)); [idx[i],idx[k]]=[idx[k],idx[i]]; } draws.push(idx.slice(0,n)); }
-  const at=(cap,sims)=>{ const vals=valuesAt(cap,pool), lo=cap*(1-tol), whole=bestTeams(vals,lo,cap,T);
+  const pool=supPool(), extra=supExtra(), n=Math.min(SUP.n, pool.length+extra.length), T=SUP.target, tol=SUP.tol/100, R=rng(20261130), draws=[];
+  const both=n>pool.length?pool.concat(extra):pool; // estimated players are only valued when they are needed
+  for(let d=0; d<SUP_SIMS; d++) draws.push(drawSignups(n,R,pool.length,extra.length));
+  const at=(cap,sims)=>{ const vals=valuesAt(cap,both), lo=cap*(1-tol), whole=bestTeams(vals.slice(0,pool.length),lo,cap,T);
     const runs=draws.slice(0,sims).map(ix=>Object.assign(bestTeams(ix.map(i=>vals[i]),lo,cap,T),{ix}));
     const counts=runs.map(x=>x.count).sort((a,b)=>a-b), weak=runs.filter(x=>x.weakest!=null).map(x=>x.weakest).sort((a,b)=>a-b);
     return {cap, lo, vals, whole, all:whole.count, runs, counts, med:qtl(counts,.5), p10:qtl(counts,.1), p90:qtl(counts,.9),
@@ -816,7 +827,7 @@ function supplyRun(){
   const now=at(S.cap,SUP_SIMS);
   const c0=$("#cap")?+$("#cap").min:21000, c1=$("#cap")?+$("#cap").max:39000;
   const curve=d3.range(c0, c1+1, 1000).map(c=>Object.assign(at(c,SUP_CURVE_SIMS),{drift:driftAt(c)}));
-  return {pool, n, now, curve};
+  return {pool, n, extra:Math.max(0,n-pool.length), now, curve};
 }
 let supTimer=null;
 function scheduleSupply(){ clearTimeout(supTimer); supTimer=setTimeout(renderSupply,60); } // keeps slider drags smooth
@@ -828,12 +839,17 @@ function initSupply(){
   $("#sTarget").oninput=e=>{ const v=Math.round(+e.target.value); if(v>=2&&v<=64){ SUP.target=v; syncSupplyCtl(); renderSupply(); } };
   $("#sTol").oninput=e=>{ SUP.tol=+e.target.value; syncSupplyCtl(); scheduleSupply(); };
   $("#sN").oninput=e=>{ SUP.n=+e.target.value; syncSupplyCtl(); scheduleSupply(); };
-  syncSupplyCtl();
+  syncSupplyCtl(); initDraftCtl();
 }
 function syncSupplyCtl(){
-  const max=supPool().length; SUP.n=Math.min(Math.max(SUP.n,9),max);
-  $("#sTarget").value=SUP.target; $("#sTol").value=SUP.tol; $("#sN").max=max; $("#sN").value=SUP.n;
-  $("#sTolO").textContent=`${SUP.tol}%`; $("#sNO").textContent=`${SUP.n} of ${max}`;
+  // SUP.n stays the visitor's choice; a smaller pool (a shorter data window) only caps what is used, so switching
+  // back to a bigger pool restores it
+  const M=supPool().length, max=supMax(), n=Math.min(Math.max(SUP.n,9),max), est=Math.max(0,n-M);
+  $("#sTarget").value=SUP.target; $("#sTol").value=SUP.tol; $("#sN").max=max; $("#sN").value=n;
+  $("#sTolO").textContent=`${SUP.tol}%`; $("#sNO").textContent=est?`${n} = ${M} + ${est} est.`:`${n} of ${M}`;
+  const sub=$("#sN").closest(".ctl").querySelector(".small");
+  if(sub) sub.textContent=est?`all ${M} with o!TR matches, plus ${est} random players estimated from pp; 200 lists`
+    :SUP.pool==="m"?`drawn at random from that pool, 200 times; past ${M}, estimated players top it up`:"drawn at random from that pool, 200 times";
   // what "near" costs: a team at the bottom of the window against three equal cap players
   const lo=S.cap*(1-SUP.tol/100), w=winAtValue(lo);
   $("#sTolS").textContent=w==null?"":`a team at ${fmt(Math.ceil(lo))} wins about ${Math.round(w*100)}% of maps against a full-cap team`;
@@ -852,10 +868,10 @@ function renderSupply(){
     <div class="big">${wh.count}<small> teams near the cap</small></div>
     <span>${pill(wh.count,wh.count>=T)} <span class="small muted">worth ${fmt(Math.ceil(nw.lo))}–${fmt(S.cap)}</span></span>
     <span class="small muted">${wh.weakest!=null?`The best ${T} of them: the weakest is worth ${fmt(wh.weakest)}. `:""}A ceiling: not everyone signs up.</span></div>
-   <div class="card vbox"><span class="small muted">If ${r.n} of them sign up</span>
+   <div class="card vbox"><span class="small muted">${r.extra?`If ${r.n} sign up: all ${fmt(r.pool.length)}, plus ${r.extra} estimated from pp`:`If ${r.n} of them sign up`}</span>
     <div class="big">${Math.round(nw.hit*100)}%<small> of sign-up lists give ${T} teams</small></div>
     <span>${pill(nw.med,nw.med>=T)} <span class="small muted">${nw.med} near-cap teams typically, ${nw.p10}–${nw.p90} in the middle 80%</span></span>
-    <span class="small muted">${nw.weakMed!=null?`Best ${T} from a typical list: the weakest is worth ${fmt(nw.weakMed)}.`:`No list of ${r.n} gives ${T} near-cap teams.`}${dr.field.length>1?` In the draft below, teams win ${Math.round(d3.min(dr.field)*100)}–${Math.round(d3.max(dr.field)*100)}% of their maps against the rest of the field.`:""}</span></div>
+    <span class="small muted">${nw.weakMed!=null?`Best ${T} from a typical list: the weakest is worth ${fmt(nw.weakMed)}.`:`No list of ${r.n} gives ${T} near-cap teams.`}${dr.field.length>1?` In that typical draft, teams win ${Math.round(d3.min(dr.field)*100)}–${Math.round(d3.max(dr.field)*100)}% of their maps against the rest of the field.`:""}</span></div>
    <div class="card vbox"><span class="small muted">Highest cap that still gives ${T} teams</span>
     <div class="big">${capMed?fmt(capMed):"–"}<small>${capMed?` with ${r.n} sign-ups`:` (not even at ${fmt(r.curve[0].cap)})`}</small></div>
     <span class="small ink2">${capAll?`With the whole pool: up to ${fmt(capAll)}.`:`The whole pool can’t give ${T} near-cap teams at any cap on the slider.`}</span>
@@ -899,18 +915,73 @@ function renderSupplyChart(r){
     .on("mouseleave",()=>{ hideTip(); hl.attr("x1",-9).attr("x2",-9); });
   $("#supplyLegend").innerHTML=`<span><i class="sw" style="background:var(--s1)"></i>All ${fmt(r.pool.length)} in the pool join</span><span><i class="sw" style="background:var(--s2)"></i>${r.n} sign-ups, typical list (band: middle 80%)</span><span><i class="sw" style="background:var(--accent)"></i>Current cap</span>`;
 }
+// Sign-up lists shown in the draft card: the typical one from the simulation, plus every random list the visitor
+// drew with "New random list" (the last 20, per team size). A list is saved as the players who signed up, not as
+// teams, so going back to one re-drafts it at the current cap, floor and formula.
+const DRAFT_KEY = "tsi.drafts"+N, DRAFT_MAX = 20;
+const DRAFTS = Object.assign({sel:"typical", next:1, items:[]}, store.get(DRAFT_KEY,{}));
+if(!Array.isArray(DRAFTS.items)) DRAFTS.items=[];
+const PBY = new Map(P.map(p=>[p.u,p]));
+let LAST_SUP = null; // the latest simulation, so switching lists doesn't rerun it
+let REROLLED = false, LAST_DRAFT_SIG = ""; // to say so when a new list drafts the very same teams
+const saveDrafts = () => store.set(DRAFT_KEY, DRAFTS);
+const hhmm = t => { const d=new Date(t); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
+// draft one list of players at the current settings: the best teams wanted, and each team's average map win
+// against every other team in the draft
+function draftList(players, lo){
+  const list=players.map(p=>({p, v:valueOf(p,FORM)})), b=bestTeams(list, lo, S.cap, SUP.target);
+  const sides=b.keep.map(t=>t.map(m=>m.p));
+  const field=sides.map((a,i)=>sides.length<2?NaN:d3.mean(sides.filter((_,j)=>j!==i),x=>winT(a,x)));
+  return {list, count:b.count, ts:b.keep, field};
+}
+function newRandomList(){
+  const pool=supPool(), extra=supExtra(), both=pool.concat(extra), n=Math.min(SUP.n,both.length);
+  const it={id:DRAFTS.next++, t:Date.now(), pool:SUP.pool, names:drawSignups(n,Math.random,pool.length,extra.length).map(i=>both[i].u)};
+  DRAFTS.items.unshift(it); DRAFTS.items=DRAFTS.items.slice(0,DRAFT_MAX); DRAFTS.sel=it.id; saveDrafts();
+  REROLLED=true; if(LAST_SUP) renderDraft(LAST_SUP.r, LAST_SUP.dr); REROLLED=false;
+}
+function initDraftCtl(){
+  if(!$("#draftNew")) return;
+  $("#draftNew").onclick=newRandomList;
+  // forget every drawn list; the typical list stays
+  if($("#draftClear")) $("#draftClear").onclick=()=>{ DRAFTS.items=[]; DRAFTS.sel="typical"; DRAFTS.next=1; saveDrafts(); if(LAST_SUP) renderDraft(LAST_SUP.r, LAST_SUP.dr); };
+  $("#draftPick").onchange=e=>{ DRAFTS.sel=e.target.value==="typical"?"typical":+e.target.value; saveDrafts(); if(LAST_SUP) renderDraft(LAST_SUP.r, LAST_SUP.dr); };
+}
 function renderDraft(r,dr){
   const tb=$("#draft tbody"); if(!tb) return;
-  const T=SUP.target, nw=r.now, eq=eqSide(), {pick,ts,field}=dr;
-  const list=pick.ix.map(i=>nw.vals[i]), used=new Set(ts.flat());
+  LAST_SUP={r,dr};
+  const T=SUP.target, nw=r.now, eq=eqSide(), lo=S.cap*(1-SUP.tol/100);
+  if(DRAFTS.sel!=="typical" && !DRAFTS.items.some(x=>x.id===DRAFTS.sel)) DRAFTS.sel="typical";
+  const item=DRAFTS.items.find(x=>x.id===DRAFTS.sel);
+  // the dropdown: typical list first, then saved lists newest first, each with its team count at today's settings
+  const sel=$("#draftPick");
+  if(sel){ const opt=(v,l)=>`<option value="${v}"${String(DRAFTS.sel)===String(v)?" selected":""}>${l}</option>`;
+    sel.innerHTML=opt("typical",`Typical list · ${r.n} sign-ups · ${dr.pick.count} teams`)+
+      DRAFTS.items.map(x=>{ const ps=x.names.map(u=>PBY.get(u)).filter(Boolean); const c=bestTeams(ps.map(p=>({p,v:valueOf(p,FORM)})),lo,S.cap,T).count;
+        return opt(x.id,`List ${x.id} · ${ps.length} sign-ups · ${c} teams · ${hhmm(x.t)}`); }).join(""); }
+  let list, count, ts, field, head;
+  if(item){ const ps=item.names.map(u=>PBY.get(u)).filter(Boolean); ({list,count,ts,field}=draftList(ps,lo));
+    const lost=item.names.length-ps.length, est=item.pool==="m"?ps.filter(p=>!isMeas(p)).length:0;
+    head=`Random list ${item.id}, drawn at ${hhmm(item.t)} from the ${item.pool==="m"?"players with o!TR matches":"TR top 1000"}: ${ps.length} sign-ups${est?`, ${est} of them estimated from pp`:""}${lost?` (${lost} not in this dataset)`:""}, re-drafted at the current settings.`; }
+  else { ({ts,field}=dr); count=dr.pick.count; list=dr.pick.ix.map(i=>nw.vals[i]);
+    head=`One of the ${SUP_SIMS} random lists of ${r.n} sign-ups${r.extra?` (all ${fmt(r.pool.length)} with o!TR matches, plus ${r.extra} estimated from pp)`:""}, a typical one.`; }
+  const used=new Set(ts.flat().map(m=>m.p));
   const pct=w=>w==null||isNaN(w)?"–":`<span class="pill ${winCls(w)}">${(w*100).toFixed(0)}%</span>`;
   tb.innerHTML=ts.length?ts.map((t,i)=>{ const sum=tsum(t), w=eq?winT(t.map(m=>m.p),eq):null;
-    return `<tr><td class="n">${i+1}</td>${t.map(m=>`<td><span class="dm">${m.p.u}</span> <span class="muted small mono">${fmt(m.v)}</span></td>`).join("")}
+    return `<tr><td class="n">${i+1}</td>${t.map(m=>`<td><span class="dm">${m.p.u}</span>${isMeas(m.p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`} <span class="muted small mono">${fmt(m.v)}</span></td>`).join("")}
       <td class="n"><b>${fmt(sum)}</b> <span class="muted small">${sum<S.cap-1?"−"+fmt(S.cap-sum):"at cap"}</span></td><td class="n">${pct(field[i])}</td><td class="n">${pct(w)}</td></tr>`; }).join("")
     :`<tr><td colspan="${N+4}" class="muted" style="white-space:normal">No team of ${N===3?"three":"two"} from this list lands within ${SUP.tol}% of the cap.</td></tr>`;
-  // sign-ups worth so much that even the two cheapest in the list push the team over the cap
+  // sign-ups worth so much that even the cheapest others on the list push the team over the cap
   const cheap=list.map(x=>x.v).sort((a,b)=>a-b), low=cheap.slice(0,N-1).reduce((a,b)=>a+b,0), out=list.filter(x=>x.v+low>S.cap).map(x=>x.p.u);
-  $("#draftNote").textContent=`One of the ${SUP_SIMS} random lists of ${r.n} sign-ups, a typical one: it makes ${pick.count} near-cap team${pick.count===1?"":"s"}; the best ${Math.min(T,ts.length)} are shown, lifted as close to the cap as the other sign-ups allow. ${fmt(list.length-used.size)} sign-ups are left without a team.`+
+  const fw=field.filter(x=>!isNaN(x));
+  // when everyone in the pool signs up, every random list is the whole pool and drafts the same teams
+  const avail=supMax(), whole=r.n>=avail, btn=$("#draftNew");
+  if(btn){ btn.disabled=whole; btn.title=whole?`All ${avail} players sign up, so every list would be the same. Lower Sign-ups to draw different lists.`:""; }
+  if($("#draftClear")) $("#draftClear").disabled=!DRAFTS.items.length;
+  const sig=ts.map(t=>t.map(m=>m.p.u).join("+")).join("|"), same=REROLLED&&sig===LAST_DRAFT_SIG; LAST_DRAFT_SIG=sig;
+  $("#draftNote").textContent=(whole?`All ${avail} players sign up, so every list is the same: lower Sign-ups to draw different ones. `:"")+
+    (same?`This new list drafts the same teams as the one before: the players who changed don’t make the best ${T}. `:"")+`${head} It makes ${count} near-cap team${count===1?"":"s"}; the best ${Math.min(T,ts.length)} are shown, lifted as close to the cap as the other sign-ups allow. ${fmt(list.length-used.size)} sign-ups are left without a team.`+
+    (fw.length>1?` Teams win ${Math.round(d3.min(fw)*100)}–${Math.round(d3.max(fw)*100)}% of their maps against the rest of the field.`:"")+
     (out.length?` Too expensive for any ${N===3?"two others":"other player"} on the list, so they can’t play at this cap: ${out.join(", ")}.`:"");
 }
 

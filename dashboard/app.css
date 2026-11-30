@@ -296,3 +296,11 @@ tr.detail:hover{background:transparent}
 #draft td .dm{color:var(--ink)}
 #draft tr.extra td{background:var(--surface-2);color:var(--muted)}
 #draft tr.extra td .dm{color:var(--ink-2)}
+
+/* draft card: list picker and reroll in the header */
+.draft-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:.6rem 1rem}
+.draft-ctl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.6rem}
+.draft-ctl select{max-width:min(100%,22rem)}
+/* a drafted player without o!TR matches: skill estimated from pp */
+#draft .est{font:600 .64rem/1 var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--warn);
+  border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:999px;padding:.12rem .32rem;vertical-align:1px}
