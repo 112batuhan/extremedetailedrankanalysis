@@ -327,3 +327,5 @@ tr.detail:hover{background:transparent}
   border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:.12rem .32rem;vertical-align:1px}
 #dxTeamsNote{max-width:72ch}
 #dxTeams .str{color:var(--ink-2)}
+/* qualifier seed ahead of the name: fixed width so the names line up down each column (Q1 to Q48) */
+#dxTeams .qs{display:inline-block;min-width:3ch;font-variant-numeric:tabular-nums}

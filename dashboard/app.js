@@ -1150,8 +1150,8 @@ function renderDxTeams(r){
   const tb=$("#dxTeams tbody"); if(!tb) return;
   const ix=DX_VIEW??r.typical, run=r.runs[ix], seedOf=new Map(run.seeds.map((x,s)=>[x,s]));
   const cell=ci=>{ const p=r.cand[ci], s=seedOf.get(ci), rk=run.rk.get(ci);
-    return `<td><span class="dm">${p.u}</span>${isMeas(p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${dxFloorTag(p)}${rk>=QUAL?` <span class="luck" title="The #${rk+1} strongest of ${r.n} sign-ups, through as seed ${s+1} on qualifier luck">lucky</span>`:""}
-      <span class="mono small str" title="Global rank and pp">#${fmt(p.gr)} · ${fmt(p.pp)}pp</span> <span class="muted small mono" title="Qualifier seed">Q${s+1}</span></td>`; };
+    return `<td><span class="muted small mono qs" title="Qualifier seed">Q${s+1}</span> <span class="dm">${p.u}</span>${isMeas(p)?"":` <span class="est" title="No o!TR matches: skill estimated from pp">est.</span>`}${dxFloorTag(p)}${rk>=QUAL?` <span class="luck" title="The #${rk+1} strongest of ${r.n} sign-ups, through as seed ${s+1} on qualifier luck">lucky</span>`:""}
+      <span class="mono small str" title="Global rank and pp">#${fmt(p.gr)} · ${fmt(p.pp)}pp</span></td>`; };
   tb.innerHTML=run.teams.map((t,c)=>{
     return `<tr><td class="n">${c+1}</td>${t.map(cell).join("")}<td class="n"><span class="pill ${winCls(run.field[c])}">${pct0(run.field[c])}</span></td></tr>`; }).join("");
   const lucky=run.seeds.filter(i=>run.rk.get(i)>=QUAL).length;
