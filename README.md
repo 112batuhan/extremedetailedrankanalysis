@@ -286,10 +286,11 @@ players' skill profiles decide who plays each map. In the Best 2 lobby, a roster
 third player can cost cap value and never play, so stacked rosters (two high +
 one floor) beat three equal players clearly under every formula.
 
-**Are there enough players for this cap?** (3-player pages) Drafts Turkish players
-into teams of three, one team each. Step one counts the teams that can land within a
-tolerance below the cap (default 5%): the strongest player left takes the cheapest
-two teammates that reach the window, again and again. Step two keeps the teams
+**Are there enough players for this cap?** (every formula page, 2- and 3-player,
+each team size with its own settings) Drafts Turkish players into teams, one team
+each. Step one counts the teams that can land within a tolerance below the cap
+(default 5%): the strongest player left takes the cheapest teammate (2v2) or two
+teammates (3v3) that reach the window, again and again. Step two keeps the teams
 wanted (default 16) and swaps in unused players, weakest team first, to lift each
 as close to the cap as it goes. Sign-ups are 200 random lists drawn from either the
 players with o!TR matches or the whole TR top 1000. The page shows the count for
