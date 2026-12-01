@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BWS formula, teams of three · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="ppbws" data-size="3">
+<!-- one of four teams-of-three pages (skillpp3, ppcurve3, rank3, hybrid3, skill3) that share one layout: keep them in step -->
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp3.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="ppcurve3.html">pp curve</a>
+    <a href="ppbws3.html" aria-current="page">BWS</a>
+    <a href="rank3.html">Rank</a>
+    <a href="hybrid3.html">Hybrid</a>
+    <a href="skill3.html">Skill</a>
+    <a href="draft3.html">Draft 3v3</a>
+  </div>
+  <a class="aux" href="maps.html">Map library</a>
+  <a class="aux" href="method.html">How it works</a>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>BWS formula, teams of three</h1>
+  <p class="lede">The pp curve on badge-weighted pp, spent by a team of three. Badges move a player up the rank list by the BWS seeding rule and the pp of that better rank is added on; players without badges cost what they cost on the <a href="ppcurve3.html">pp curve</a> page. The page checks every team shape.</p>
+  <span class="formula">value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w))
+turn t = <span data-pc="t">11,000</span>   width w = <span data-pc="w">500</span>   m = <span data-pc="m">0.81</span></span>
+</header>
+
+<div class="bar" role="region" aria-label="BWS formula settings, teams of three">
+  <div class="wrap">
+    <div class="ctl"><label for="cap">Team cap</label><div class="row"><input id="cap" type="range" min="21000" max="39000" step="250" value="30000"><output id="capO"></output></div></div>
+    <div class="ctl"><label for="pcT">t, the turn (pp)</label><div class="row"><input id="pcT" type="number" min="1000" step="50" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcW">w, turn width (smaller = sharper)</label><div class="row"><input id="pcW" type="number" min="10" step="10" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcM">m, slope after the turn (0–1)</label><div class="row"><input id="pcM" type="number" min="0" max="1" step="0.01" inputmode="decimal" style="width:6.5rem" class="mono"><button type="button" class="btn ghost" id="Mbest" style="padding:.2rem .5rem;font-size:.78rem">Use fairest m</button></div></div>
+    <div class="ctl"><label>Weakest teammate needed</label><output id="pcFloorO" class="floor-o mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output><span class="small muted" style="white-space:nowrap">next to the top BWS-pp player, from t, w and m</span></div>
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
+      <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
+      <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="ans-h">
+  <div class="sec-head"><h2 id="ans-h">How fair is the cap for three?</h2>
+  <p class="ink2">A team of three can spend the cap in very different ways. Each shape below fills the cap its own way and meets three equal players worth a third of the cap each. 50% is perfectly fair. Teammates and cap-level opponents are typical players for their global rank; the floor, set by t, w and m, is <span data-floor>#150,000</span>.</p></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-labelledby="curve-h">
+  <div class="sec-head"><h2 id="curve-h">Shape the curve</h2>
+  <p class="ink2">Drag the orange handles. <b>Turn starts</b> (left or right) sets how sharp the turn is, <b>turn</b> moves where it happens, and <b>top</b> (up or down) sets what the top BWS-pp player is worth, which decides the slope after the turn. The number fields above follow, and the rest of the page updates when you let go. Hollow points: the top player’s weakest partner, and the three equal players that fill the cap.</p></div>
+  <div class="card"><div id="pccurve"></div>
+    <p class="small muted">Dashed: value = pp. Shaded: the turn, from where the slope has dropped 10% of the way to m until it is 90% there. Hover the curve for any pp’s value.</p></div>
+</section>
+
+<section aria-labelledby="shapes-h">
+  <div class="sec-head shapes-head"><h2 id="shapes-h">Five ways to spend the cap</h2>
+    <div class="ctl"><label for="star3">Star in the star teams</label><select id="star3"></select></div>
+  <p class="ink2">The bar is the cap: each block is one player’s value, a dashed block is cap left unused. The number is the team’s map win against three equal cap players.</p></div>
+  <div class="shapes" id="shapes"></div>
+</section>
+
+<section aria-labelledby="h2h-h">
+  <div class="sec-head"><h2 id="h2h-h">Every shape against every other</h2>
+  <p class="ink2">Map win of the row team against the column team, both at this cap. Blue cells favour the row team, orange cells the column team. Under a perfectly fair cap every cell would read 50%.</p></div>
+  <div class="tablebox h2h"><table id="h2h"></table></div>
+</section>
+
+<section aria-labelledby="teams-h">
+  <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
+  <div class="card"><h3>Every star’s teams</h3><p class="small muted" style="margin:.3rem 0 .6rem">Each of the top 20 measured stars in the two star shapes, against three equal cap players. Click a star to put them in the shapes above.</p>
+    <div class="tablebox" style="max-height:460px"><table id="stars3" class="pick"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">2 equal</th><th class="n">Map win</th><th class="n">High + low</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="grid2"><div class="card"><h3>Fairness by m</h3><p class="small muted" style="margin:.3rem 0 .4rem">Average drift of the cap-filling shapes from 50% for each m at the current turn and width, teams of three. Lower is fairer.</p><div id="mchart"></div><p class="small muted" id="mNote"></p></div><div class="card"><h3>Check a team of three</h3>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick Turkish top-1000 players or ones rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <div class="team">
+      <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
+      <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
+      <div class="ctl"><label for="t3">Player 3</label><input id="t3" type="text" list="plist" value="#120000"></div>
+      <datalist id="plist"></datalist>
+    </div>
+    <div id="teamOut" style="margin-top:1rem"></div></div></div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
+  <p class="ink2">The same values as the 2-player page. Players rated on the overview page are listed too.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="supply-h">
+  <div class="sec-head"><h2 id="supply-h">Are there enough players for this cap?</h2>
+  <p class="ink2">A higher cap is fairer, but a team only counts if its value lands near the cap, and Turkey has only so many players strong enough to get there. This drafts the Turkish players into teams of three, each player on one team: the strongest player left takes the cheapest two teammates that bring the team near the cap, again and again. That is about the most an organiser could build; teams that form on their own will usually land fewer. Then only the teams wanted are kept, and the players nobody took are swapped in to lift each team as close to the cap as it goes.</p></div>
+  <div class="card sim" id="supplyCtl">
+    <div class="tools">
+      <div class="ctl"><label for="sTarget">Teams wanted</label><input id="sTarget" type="number" min="2" max="64" step="1" value="16"></div>
+      <div class="ctl"><label for="sTol">Near the cap</label><div class="row"><input id="sTol" type="range" min="1" max="20" step="1" value="5"><output id="sTolO"></output></div><span class="small muted" id="sTolS">at most this far below the cap</span></div>
+      <div class="ctl"><label>Who can sign up</label>
+        <div class="seg" id="sPool" role="group" aria-label="Players who can sign up">
+          <button type="button" data-s="m" aria-pressed="true">Played o!TR matches <span class="ct"></span></button>
+          <button type="button" data-s="all" aria-pressed="false">TR top 1000 <span class="ct"></span></button>
+        </div><span class="small muted">o!TR matches in the selected data window</span></div>
+      <div class="ctl"><label for="sN">Sign-ups</label><div class="row"><input id="sN" type="range" min="9" max="156" step="1" value="80"><output id="sNO"></output></div><span class="small muted">drawn at random from that pool, 200 times</span></div>
+    </div>
+  </div>
+  <div class="verdict" id="supply"></div>
+  <div class="card"><div class="legend" id="supplyLegend"></div><div id="supplyChart"></div>
+    <p class="small muted">Hover for each cap’s numbers and its average drift from 50%. Players outside the TR top 1000 aren’t in the data, so the cheapest teammate here is about TR #1000 (4,866pp). That is why the count falls at low caps, where teams need cheaper players than the data holds, and why a star too expensive for any two players on the list sits out. Weaker Turkish sign-ups would lift the left side of the curve and let those stars play.</p></div>
+  <div class="card"><div class="draft-head"><h3>A draft from one sign-up list</h3>
+      <div class="draft-ctl"><div class="ctl"><label for="draftPick">Sign-up list</label><select id="draftPick"></select></div>
+        <button type="button" class="btn" id="draftNew">New random list</button>
+        <button type="button" class="btn ghost" id="draftClear">Clear saved lists</button></div></div>
+    <p class="small muted" id="draftNote" style="margin:.3rem 0 .6rem"></p>
+    <div class="tablebox" style="max-height:420px"><table id="draft"><thead><tr><th class="n">#</th><th>Player</th><th>Player</th><th>Player</th><th class="n">Team value</th><th class="n" title="Average map win against every other team in this draft">vs the field</th><th class="n" title="Map win against three typical players worth a third of the cap each">vs 3 equal cap players</th></tr></thead><tbody></tbody></table></div>
+    <div id="draftH2HBox"><h3 style="margin-top:1.2rem">Every team against every other</h3>
+      <p class="small muted" style="margin:.3rem 0 .6rem">Map win of the row team against the column team in this draft, numbered as in the table above; each row is named after its strongest player. Blue cells favour the row team, orange cells the column team. Hover a cell for both teams’ players.</p>
+      <div class="tablebox h2h seeds"><table id="draftH2H"></table></div></div></div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How teams of three are scored</h2></div>
+  <div class="card prose">
+    <p><b>BWS.</b> BWS rank = global rank ^ (0.9937 ^ (badges²)) and BWS pp = pp + f(BWS rank) − f(global rank), where f is the pp at a rank fitted on the latest rankings (a cubic in ln rank, Turkish top 1000 plus the global top 50; see the <a href="ppbws.html#method-h">2-player page</a>), with tournament badges read from the top 150 Turkish profiles (mapping and pooling badges left out; everyone below counts as 0). The curve is then fed BWS pp instead of own pp.</p>
+    <p><b>The pp curve with three players.</b> value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w)) with the turn t = <span data-pc="t">11,000</span>, width w = <span data-pc="w">500</span> and slope after the turn m = <span data-pc="m">0.81</span>: one smooth formula, about own pp below the turn and m per extra pp above it. There is no floor setting: the weakest teammate is whoever fills the cap next to the top BWS-pp player (<span data-pc="T">19,923</span>pp, worth <span data-pc="vT">–</span>), with two equal teammates; today that is <span data-pc="floor">–</span>. To let the top player (T) reach two partners of Q pp at the cap: m = 1 − (T − (cap − 2·Q)) ÷ (w · ln(1 + exp((T − t) ÷ w))). The curve bends, so compare the four cap-filling shapes.</p>
+    <p><b>The cap.</b> The default is 30,000, the same 10,000 per player as a 20,000 cap for two. It is kept apart from the 2-player cap, so both pages remember their own.</p>
+    <p><b>Who plays.</b> All three players play every map, and a map is won by the higher sum of three scores. Each score carries the model’s noise, so a sum of six scores is a little noisier than a 2v2 and a given skill gap decides slightly fewer maps.</p>
+    <p><b>The shapes.</b> Star shapes use the star picked above; the drift averages each star shape over the top 20 measured stars. <i>Star + 2 equal</i> splits what is left after the star evenly. <i>Star + high + low</i> takes one teammate at the <span data-floor>#150,000</span> floor and the other as strong as the cap allows. <i>2 equal high + 1 low</i> does the same without a star. <i>High, mid, low</i> is a moderate spread with even value steps. When the star is strong enough, both equal teammates land on the floor: that is the team the cap forces on the strongest players.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

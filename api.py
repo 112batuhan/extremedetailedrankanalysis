@@ -147,3 +147,13 @@ class Osu(Client):
             r.raise_for_status()
             self.token = r.json()["access_token"]
         return {"Authorization": f"Bearer {self.token}", "x-api-version": "20240529"}
+
+
+# Profile badges that are not tournament placements (mapping, pooling, contributions). BWS counts
+# tournament badges only, so these are left out of "bd" (fetch_badges.py, build.py).
+NON_TOURNEY_BADGE = ("beatmapping", "pooling", "mappers' guild", "mapping", "nominat", "contribution",
+                     "commitment", "spotlight", "contest", "featured artist")
+
+
+def tourney_badges(descs):
+    return [d for d in descs if not any(k in d.lower() for k in NON_TOURNEY_BADGE)]

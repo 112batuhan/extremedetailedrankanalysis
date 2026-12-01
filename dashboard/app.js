@@ -5,7 +5,10 @@
 const PAGE = document.body.dataset.page || "overview";
 // draft3.html: drafted 3v3 teams, no cap and no value formula
 const DRAFT = PAGE==="draft";
-const FORM = PAGE==="overview"||DRAFT ? null : PAGE;
+// ppbws.html: the pp curve formula on BWS pp (badge-weighted). It runs as the pp curve formula everywhere,
+// with its own saved settings (keyed by PAGE) and BWS pp in place of own pp.
+const BWS = PAGE==="ppbws";
+const FORM = PAGE==="overview"||DRAFT ? null : BWS ? "ppcurve" : PAGE;
 // Team size: 2 (the formula pages) or 3 (their "3" siblings, e.g. skillpp3.html). The value formulas are the
 // same; the cap, the equal cap team (cap/N each) and the skill-pp ceiling scale with N.
 const N = (FORM && document.body.dataset.size==="3") || DRAFT ? 3 : 2;
@@ -57,7 +60,7 @@ const S = {cap:(N===3?SH.cap3||30000:SH.cap||20000), K:0, pool:SH.pool||+D.pool.
   f:FORM||"skillpp", A:26911, B:1890, limit:FLOORS.includes(SH.floor)?SH.floor:150000, sel:null, sort:FORM?"v":"th", dir:-1, src:"all", q:""};
 function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode},FORM==="ppcurve"?{}:{floor:S.limit}));
   if(FORM) store.set("tsi."+PAGE+(N===3?"3":""),{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor,pcT:S.pcT,pcW:S.pcW,pcM:S.pcM});}
-const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula",ppcurve:"pp curve formula"};
+const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula",ppcurve:BWS?"BWS formula":"pp curve formula"};
 const Kgrid = [0,5,10,20,35,50,75,100,150,200,300,500,750,1000,1500,2000,3000,5000,7500,10000,15000,20000,30000];
 const fmt = (x,d=0) => x==null||isNaN(x) ? "–" : x.toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
 const erf = x => {const t=1/(1+.3275911*Math.abs(x));const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
@@ -137,6 +140,24 @@ const sppCeiling = () => S.cap - (N-1)*vPP(ppAt(S.limit));
 // and players without match data use their pp.
 const ownPP = p => p.pp || p.ppIn || ppAt(p.gr);
 const isMeas = p => !!(p.meas || p.measured);
+// BWS (badge-weighted seeding): seed = global rank ^ (0.9937 ^ (badges²)). Badge counts come from
+// fetch_badges.py, which reads only the top 150 profiles by pp; everyone below counts as 0 badges.
+// BWS pp = own pp plus what moving from global rank to the BWS rank is worth on the BWS rank↔pp curve:
+// own pp + bwsAt(BWS rank) − bwsAt(rank); exactly own pp without badges.
+// bwsAt is model.bws_pp (fetch_badges.py): a cubic in ln rank fitted on the TR snapshot plus the global top 50,
+// so it holds up to #1, where the dashboard's straight pp_rank line runs thousands of pp low.
+// Without it (older data files) the pp_rank line is used.
+const BWSC = M.bws_pp && M.bws_pp.c;
+const bwsAt = r => { const x=Math.log(r); return BWSC ? BWSC[0]+x*(BWSC[1]+x*(BWSC[2]+x*BWSC[3])) : M.pp_rank[0]+M.pp_rank[1]*x; };
+const badgesOf = p => p.bd||0;
+const bwsRank = p => p.gr ? Math.pow(p.gr, Math.pow(0.9937, badgesOf(p)**2)) : NaN;
+const bwsPP = p => { const own=ownPP(p); return badgesOf(p)&&p.gr ? own + bwsAt(bwsRank(p)) - bwsAt(p.gr) : own; };
+// the pp a value formula on the pp curve pages is fed: BWS pp on the BWS page, own pp otherwise
+const costPP = p => BWS ? bwsPP(p) : ownPP(p);
+if(BWS){ const c=M.bws_pp||{};
+  $$("[data-bws=n]").forEach(x=>x.textContent=fmt(D.players.filter(p=>p.bd>0).length));
+  $$("[data-bws=rmse]").forEach(x=>x.textContent=fmt(c.rmse));
+  $$("[data-bws=pts]").forEach(x=>x.textContent=fmt(c.n)); }
 function sppOf(p){
   const own = ownPP(p);
   if(isMeas(p)){const s=skillPP(p.th); return S.ppFloor? Math.max(s,own) : s;}
@@ -150,7 +171,7 @@ function sppOf(p){
 // value = pp − (1 − m) · w · ln(1 + exp((pp − t)/w))
 // Its slope is 1 − (1 − m)/(1 + exp(−(pp − t)/w)): about 1 well below t, m well above, smooth in between,
 // and never below m, so more pp never costs less.
-const PC_TOP = (()=>{ let t=0; for(const p of D.players) if(p.pp>t) t=p.pp; return t; })();
+const PC_TOP = (()=>{ let t=0; for(const p of D.players){ const v=costPP(p); if(v>t) t=v; } return t; })();
 const softplus = z => z>30 ? z : Math.log1p(Math.exp(z));
 const vPow = pp => pp - (1-S.pcM)*S.pcW*softplus((pp-S.pcT)/S.pcW);
 // where the turn visibly starts: the slope is down 10% of the way to m (σ = 0.1 → pp = t − w·ln 9)
@@ -164,7 +185,7 @@ if(FORM==="ppcurve") Object.defineProperty(S,"limit",{get:pcFloor, set(){}, enum
 function valueTyp(r,f=S.f,K=S.K,af=AF){return f==="skillpp"? vPP(ppAt(r)) : f==="ppcurve"? vPow(ppAt(r)) : f==="skill"? af.alpha+af.beta*share(thTyp(r)) : vRank(r,K)}
 function valueOf(p,f=S.f,K=S.K,af=AF,lam=S.lam){ // p: {gr, th?, ppIn?}
   if(f==="skillpp") return Math.min(vPP(sppOf(p)), sppCeiling());
-  if(f==="ppcurve") return vPow(ownPP(p));
+  if(f==="ppcurve") return vPow(costPP(p));
   if(!p.gr) return NaN;
   if(f==="rank") return vRank(p.gr,K);
   const known = p.th!=null;
@@ -303,8 +324,12 @@ const COLS = {
   hybrid:["srank","u","cr","gr","th","vr","bonus","v","src"],
   skill:["srank","u","cr","gr","th","exp","v","src"],
   ppcurve:["srank","u","cr","gr","pp","th","v","pcd","src"],
+  ppbws:["srank","u","cr","gr","pp","bd","bws","bwspp","th","v","pcd","src"],
 }[PAGE];
 COL.pcd={h:"vs own pp",n:1,c:p=>isNaN(p.pcd)?"–":signed(p.pcd)};
+COL.bd={h:"Badges",n:1,c:p=>p.bd?p.bd:"<span class='muted'>0</span>"};
+COL.bws={h:"BWS rank",n:1,c:p=>isNaN(p.bws)?"–":p.bd?"#"+fmt(p.bws):`<span class='muted'>#${fmt(p.bws)}</span>`};
+COL.bwspp={h:"BWS pp",n:1,c:p=>p.bd?fmt(p.bwspp):`<span class='muted'>${fmt(p.bwspp)}</span>`};
 const ROWS = FORM ? P.concat(RATED.map(p=>Object.assign(p,{rated:true,srcKey:"r"}))) : P;
 function rowsComputed(){
   [...P].sort((a,b)=>b.th-a.th).forEach((p,i)=>p.srank=i+1);
@@ -313,6 +338,7 @@ function rowsComputed(){
     p.vr=p.gr?vRank(p.gr):NaN; p.v=valueOf(p,FORM);
     if(FORM==="hybrid") p.bonus=p.v-p.vr;
     if(FORM==="ppcurve") p.pcd=p.v-ownPP(p);
+    if(BWS){p.bd=p.bd||0; p.bws=bwsRank(p); p.bwspp=bwsPP(p);}
     if(FORM==="skillpp"){p.spp=sppOf(p); p.capped=vPP(p.spp)>sppCeiling(); p.floored=S.ppFloor&&isMeas(p)&&skillPP(p.th)<p.pp;}
   });
 }
@@ -573,8 +599,9 @@ function renderStars(){
   if(grid){
     const k=r=>`#${fmt(r/1000,r<10000?1:0)}k`;
     grid.innerHTML=tests.map(({p,t})=>{ const w=t.ok?t.win:null;
-      const tip=t.ok?`${p.u} (#${fmt(p.gr)}): worth ${fmt(t.vs)}, best partner #${fmt(t.rp)} (${fmt(ppAt(t.rp))}pp), wins ${(w*100).toFixed(1)}% of maps against two equal cap players`
-        :`${p.u} (#${fmt(p.gr)}): worth ${fmt(t.vs)}, can’t register: ${t.need>=4.9e7?"no partner is cheap enough":"needs a partner ranked #"+fmt(t.need)}`;
+      const bn=BWS&&p.bd?`, ${p.bd} badge${p.bd>1?"s":""}, BWS #${fmt(bwsRank(p))}`:"";
+      const tip=t.ok?`${p.u} (#${fmt(p.gr)}${bn}): worth ${fmt(t.vs)}, best partner #${fmt(t.rp)} (${fmt(ppAt(t.rp))}pp), wins ${(w*100).toFixed(1)}% of maps against two equal cap players`
+        :`${p.u} (#${fmt(p.gr)}${bn}): worth ${fmt(t.vs)}, can’t register: ${t.need>=4.9e7?"no partner is cheap enough":"needs a partner ranked #"+fmt(t.need)}`;
       return `<div class="sg-cell" role="listitem" title="${tip}"><div class="sg-top"><b>${p.u}</b><span class="pill ${winCls(w)}">${w==null?"out":(w*100).toFixed(0)+"%"}</span></div>
         <div class="sg-sub mono">${fmt(t.vs)} · ${t.ok?"+ "+k(t.rp):(t.need>=4.9e7?"no partner":"needs "+k(t.need))}</div></div>`; }).join("");
     return;
@@ -688,7 +715,7 @@ function renderCurve(){
   svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(8).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
   svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(Math.min(12,Math.floor(W/70))).tickFormat(d=>fmt(d/1000)+"k"));
   svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(8).tickFormat(d=>fmt(d/1000)+"k"));
-  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-8).attr("text-anchor","middle").text("Own pp");
+  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-8).attr("text-anchor","middle").text(BWS?"BWS pp":"Own pp");
   svg.append("text").attr("transform",`translate(14,${(m.t+H-m.b)/2}) rotate(-90)`).attr("text-anchor","middle").text("Value");
   svg.append("path").attr("d",d3.line().x(d=>x(d)).y(d=>y(d))([lo,hi])).attr("fill","none").attr("stroke","var(--pt-muted)").attr("stroke-width",1.5).attr("stroke-dasharray","4 3");
   svg.append("text").attr("x",x(hi)-4).attr("y",y(hi)+14).attr("text-anchor","end").attr("class","small").text("value = pp").style("fill","var(--ink-2)");
@@ -701,7 +728,7 @@ function renderCurve(){
      set:(pp)=>{ S.pcW=Math.round(clamp((S.pcT-pp)/PC_START,20,S.pcT/PC_START)/10)*10; }},
     {k:"turn", label:()=>`turn ${fmt(S.pcT)}pp`, px:()=>S.pcT, axis:"x",
      set:(pp)=>{ S.pcT=Math.round(clamp(pp,lo+PC_START*S.pcW,hi)/50)*50; }},
-    {k:"top", label:()=>`top ${fmt(PC_TOP)}pp → ${fmt(vPow(PC_TOP))}`, px:()=>PC_TOP, axis:"y",
+    {k:"top", label:()=>`top ${fmt(PC_TOP)}${BWS?" BWS ":""}pp → ${fmt(vPow(PC_TOP))}`, px:()=>PC_TOP, axis:"y",
      set:(_,v)=>{ S.pcM=Math.round(pcMfor(v)*100)/100; }},
   ];
   // hover targets along the curve sit under the handles, so they never catch a drag
@@ -757,6 +784,7 @@ function renderTeam(){
   <dt>Team</dt><dd>${fmt(sum)} <span class="pill ${isNaN(sum)?"mid":legal?"ok":"no"}">${isNaN(sum)?"needs a global rank":legal?"legal at cap "+fmt(S.cap):"over cap by "+fmt(sum-S.cap)}</span></dd>
   <dt>Expected team score</dt><dd>${fmt(exp)} per map on ${poolLabel()}</dd>
   <dt>Map win vs two cap players</dt><dd>${(win*100).toFixed(0)}% (two players ranked #${fmt(re)} each)</dd>
+  ${BWS?`<dt>BWS</dt><dd>${[a,b].map(p=>p.gr?`${p.u}: ${badgesOf(p)} badge${badgesOf(p)===1?"":"s"}, #${fmt(bwsRank(p))}, ${fmt(bwsPP(p))} BWS pp`:`${p.u}: own pp`).join(" · ")}</dd>`:""}
   <dt>Skill used</dt><dd>${a.u}: ${th(a).toFixed(2)}${a.typ||!isMeas(a)?" (typical / estimated)":""} · ${b.u}: ${th(b).toFixed(2)}${b.typ||!isMeas(b)?" (typical / estimated)":""}</dd></dl>
   ${[a,b].some(p=>p.gr>maxDataRank)?`<p class="small muted" style="margin-top:.5rem">Ranks beyond #${fmt(maxDataRank)} are outside the data. Their skill is extrapolated from the pp-vs-rank trend.</p>`:""}`;
 }

@@ -35,6 +35,16 @@
         ],
         "createdAt": "2026-12-01T16:56:54.030Z",
         "reason": "Claude triage: shared .bar/.tablebox components copied from rank.html; .bar .wrap has padding-block .65rem and th/td have .42rem .6rem padding, so text is inset; same findings pre-exist on method.html and draft3.html"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "dashboard/ppbws.html",
+          "dashboard/ppbws3.html"
+        ],
+        "createdAt": "2026-12-01T19:33:39.611Z",
+        "reason": "Claude triage: ppbws pages copy ppcurve/ppcurve3 markup; flagged .bar and .tablebox wrappers use the shared padded components (.bar .wrap .65rem, th/td .42rem .6rem), same exception as ppcurve.html"
       }
     ]
   }

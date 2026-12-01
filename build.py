@@ -16,7 +16,8 @@ import exp_cv
 import maplist as ML
 import par
 import skills as SK
-from api import ROOT
+from api import ROOT, tourney_badges
+from fetch_badges import bws_curve
 
 OUT = ROOT / "dashboard"
 OUT.mkdir(exist_ok=True)
@@ -75,6 +76,9 @@ def build(ds):
             for k in np.nonzero(X[row] >= SKILL_MAP_X)[0]:   # map versions that clearly test skill k
                 d["skm"][k].add(o[1])
     rows = []
+    # profile badges (fetch_badges.py, top 150 only): "bd" = badge count, for the BWS page
+    bpath = ROOT / "data" / "badges.json"
+    badges = json.loads(bpath.read_text(encoding="utf-8")) if bpath.exists() else {}
     for p in players:
         oid = p.get("otr_id")
         prior = float(cT[0] + cT[1] * A.prior_x(p["pp"], F["prior_shape"]) + cT[2] * p["accuracy"])
@@ -94,6 +98,7 @@ def build(ds):
             "th": round(theta, 3), "sd": round(sd, 3), "tr": round(trend, 3), "prior": round(prior, 3),
             "n": d["n"] if d else 0, "maps": len(d["maps"]) if d else 0, "m": len(d["matches"]) if d else 0,
             "tours": sorted(d["tours"])[:12] if d else [], "last": d["last"] if d else None,
+            **({"bd": len(tourney_badges(badges[str(p["osu_id"])]))} if str(p["osu_id"]) in badges else {}),
             "otr": bool(oid), "rating": round(p["otr_rating"]) if p.get("otr_rating") else None,
             # skill adjustments (skill units per 1 sd of each skill feature) and their sd
             "sk": [round(float(v), 4) for v in sk] if sk is not None else None,
@@ -141,6 +146,7 @@ def build(ds):
         "model": {"cA": cA.tolist(), "cB": cB.tolist(), "sigma": F["sigma"], "cT": cT.tolist(),
                   "tauT": math.sqrt(F["tau"]["T"]), "acc_mean": acc_mean, "prior_form": F["prior_shape"],
                   "pp_range": [float(pp.min()), float(pp.max())], "pp_rank": ppc.tolist(),
+                  "bws_pp": bws_curve(),  # rank -> pp curve for the BWS page (fetch_badges.py)
                   "skills": {"names": SK.SKILLS, "labels": [SK.LABELS[k] for k in SK.SKILLS],
                              "mu": xmu.tolist(), "sd": xsd.tolist(), "tau": F["tau_s"].tolist(),
                              "pattern_scales": pscales.tolist(), "maps_profiled": len(prof),

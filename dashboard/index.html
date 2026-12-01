@@ -16,6 +16,7 @@
     <a href="index.html" aria-current="page">Overview</a>
     <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
     <a href="ppcurve.html">pp curve</a>
+    <a href="ppbws.html">BWS</a>
     <a href="rank.html">Rank</a>
     <a href="hybrid.html">Hybrid</a>
     <a href="skill.html">Skill</a>
@@ -55,6 +56,9 @@
     <a href="ppcurve.html"><h3>pp curve</h3>
       <p class="small ink2">Own pp in one smooth formula: about own pp below a turn, less per extra pp past it, so the strongest players can take a much weaker partner. Shape it by dragging the curve. Settings: cap, turn t, width w, slope after the turn m.</p><span class="go">Open →</span>
       <span class="formula">value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w))</span></a>
+    <a href="ppbws.html"><h3>BWS</h3>
+      <p class="small ink2">The pp curve fed badge-weighted pp: tournament badges lift a player’s rank by the BWS seeding rule, and the pp of that better rank is added on. Players without badges cost the same as on the pp curve. Settings: cap, turn t, width w, slope after the turn m.</p><span class="go">Open →</span>
+      <span class="formula">BWS rank = rank ^ (0.9937 ^ (badges²))</span></a>
     <a href="rank.html"><h3>Rank</h3>
       <p class="small ink2">The existing formula, from global rank alone. Settings: cap, K.</p><span class="go">Open →</span>
       <span class="formula">value = 26911 − 1890·ln(rank + K) − 1890·K/(rank + K)</span></a>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BWS formula · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="ppbws">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="ppcurve.html">pp curve</a>
+    <a href="ppbws.html" aria-current="page">BWS</a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+    <a href="draft3.html">Draft 3v3</a>
+  </div>
+  <a class="aux" href="maps.html">Map library</a>
+  <a class="aux" href="method.html">How it works</a>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>BWS formula</h1>
+  <p class="lede">The pp curve, fed badge-weighted pp. Tournament badges move a player up the rank list by the BWS seeding rule, the pp of that better rank is added on, and the result goes through the same smooth curve. Players without badges cost exactly what they cost on the <a href="ppcurve.html">pp curve</a> page.</p>
+  <span class="formula">BWS rank = rank ^ (0.9937 ^ (badges²))
+BWS pp = pp + f(BWS rank) − f(rank)   f: pp at a rank, fitted on the latest rankings
+value = BWS pp − (1 − m) · w · ln(1 + exp((BWS pp − t) ÷ w))
+turn t = <span data-pc="t">13,550</span>   width w = <span data-pc="w">500</span>   m = <span data-pc="m">0.08</span></span>
+</header>
+
+<div class="bar" role="region" aria-label="BWS formula settings">
+  <div class="wrap">
+    <div class="ctl"><label for="cap">Team cap</label><div class="row"><input id="cap" type="range" min="14000" max="26000" step="250" value="20000"><output id="capO"></output></div></div>
+    <div class="ctl"><label for="pcT">t, the turn (pp)</label><div class="row"><input id="pcT" type="number" min="1000" step="50" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcW">w, turn width (smaller = sharper)</label><div class="row"><input id="pcW" type="number" min="10" step="10" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcM">m, slope after the turn (0–1)</label><div class="row"><input id="pcM" type="number" min="0" max="1" step="0.01" inputmode="decimal" style="width:6.5rem" class="mono"><button type="button" class="btn ghost" id="Mbest" style="padding:.2rem .5rem;font-size:.78rem">Use fairest m</button></div></div>
+    <div class="ctl"><label>Weakest teammate needed</label><output id="pcFloorO" class="floor-o mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output><span class="small muted" style="white-space:nowrap">next to the top BWS-pp player, from t, w and m</span></div>
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
+      <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
+      <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="ans-h">
+  <div class="sec-head"><h2 id="ans-h">How fair is the cap?</h2>
+  <p class="ink2">Each Turkish star registers with the strongest partner the cap allows and faces two equal players at the cap. 50% is perfectly fair. Partners and cap-level opponents are treated as typical players for their global rank.</p></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-labelledby="curve-h">
+  <div class="sec-head"><h2 id="curve-h">Shape the curve</h2>
+  <p class="ink2">Drag the orange handles. <b>Turn starts</b> (left or right) sets how sharp the turn is, <b>turn</b> moves where it happens, and <b>top</b> (up or down) sets what the top BWS-pp player is worth, which decides the slope after the turn. The number fields above follow, and the rest of the page updates when you let go. Hollow points: the top player’s weakest partner, and the two equal players that fill the cap.</p></div>
+  <div class="card"><div id="pccurve"></div>
+    <p class="small muted">Dashed: value = BWS pp. Shaded: the turn, from where the slope has dropped 10% of the way to m until it is 90% there. Hover the curve for any BWS pp’s value.</p></div>
+</section>
+
+<section aria-labelledby="teams-h">
+  <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
+  <div class="sub-block first">
+    <div class="sec-head"><h3>Every star’s best team</h3>
+    <p class="small muted">The top 20 measured stars, each with the strongest partner the cap allows. The percentage is the team’s map win against two equal cap players; under it, the star’s value and the partner’s rank.</p></div>
+    <div class="star-grid" id="starGrid" role="list" aria-label="Every star’s best team"></div>
+  </div>
+  <div class="sub-block">
+    <div class="sec-head"><h3 id="h2h-h">Star teams against each other</h3>
+    <p class="ink2">The same star teams, each against every other. A cell is the row team’s map win against the column team, in percent: blue cells favour the row team, orange cells the column team. Under a perfectly fair cap every cell would read 50%. Rows run from the strongest team against the field to the weakest, and the columns are numbered in the same order.</p></div>
+    <div class="tablebox h2h seeds compact"><table id="starH2H"></table></div>
+    <p class="small muted" id="starH2HNote"></p>
+  </div>
+  <div class="card"><h3>Check a team</h3>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-1000 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <div class="team">
+      <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
+      <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
+      <datalist id="plist"></datalist>
+    </div>
+    <div id="teamOut" style="margin-top:1rem"></div></div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
+  <p class="ink2">Value from BWS pp at the current t, w and m. Badges are counted for the top 150 Turkish players by pp; everyone below counts as 0 badges, so their BWS rank is their global rank. “vs own pp” is how much badges and the curve add or take off together. Skill is shown for comparison only; this formula does not use it. Players rated on the overview page are listed too.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="supply-h">
+  <div class="sec-head"><h2 id="supply-h">Are there enough players for this cap?</h2>
+  <p class="ink2">A higher cap is fairer, but a team only counts if its value lands near the cap, and Turkey has only so many players strong enough to get there. This drafts the Turkish players into teams of two, each player on one team: the strongest player left takes the cheapest teammate that brings the pair near the cap, again and again. That is about the most an organiser could build; teams that form on their own will usually land fewer. Then only the teams wanted are kept, and the players nobody took are swapped in to lift each team as close to the cap as it goes.</p></div>
+  <div class="card sim" id="supplyCtl">
+    <div class="tools">
+      <div class="ctl"><label for="sTarget">Teams wanted</label><input id="sTarget" type="number" min="2" max="64" step="1" value="16"></div>
+      <div class="ctl"><label for="sTol">Near the cap</label><div class="row"><input id="sTol" type="range" min="1" max="20" step="1" value="5"><output id="sTolO"></output></div><span class="small muted" id="sTolS">at most this far below the cap</span></div>
+      <div class="ctl"><label>Who can sign up</label>
+        <div class="seg" id="sPool" role="group" aria-label="Players who can sign up">
+          <button type="button" data-s="m" aria-pressed="true">Played o!TR matches <span class="ct"></span></button>
+          <button type="button" data-s="all" aria-pressed="false">TR top 1000 <span class="ct"></span></button>
+        </div><span class="small muted">o!TR matches in the selected data window</span></div>
+      <div class="ctl"><label for="sN">Sign-ups</label><div class="row"><input id="sN" type="range" min="9" max="156" step="1" value="50"><output id="sNO"></output></div><span class="small muted">drawn at random from that pool, 200 times</span></div>
+    </div>
+  </div>
+  <div class="verdict" id="supply"></div>
+  <div class="card"><div class="legend" id="supplyLegend"></div><div id="supplyChart"></div>
+    <p class="small muted">Hover for each cap’s numbers and the stars’ average drift from 50% there. Players outside the TR top 1000 aren’t in the data, so the cheapest teammate here is about TR #1000 (4,866pp). That is why the count falls at low caps, where teams need cheaper players than the data holds, and why a star too expensive for any other player on the list sits out. Weaker Turkish sign-ups would lift the left side of the curve and let those stars play.</p></div>
+  <div class="card"><div class="draft-head"><h3>A draft from one sign-up list</h3>
+      <div class="draft-ctl"><div class="ctl"><label for="draftPick">Sign-up list</label><select id="draftPick"></select></div>
+        <button type="button" class="btn" id="draftNew">New random list</button>
+        <button type="button" class="btn ghost" id="draftClear">Clear saved lists</button></div></div>
+    <p class="small muted" id="draftNote" style="margin:.3rem 0 .6rem"></p>
+    <div class="tablebox" style="max-height:420px"><table id="draft"><thead><tr><th class="n">#</th><th>Player</th><th>Player</th><th class="n">Team value</th><th class="n" title="Average map win against every other team in this draft">vs the field</th><th class="n" title="Map win against two typical players worth half the cap each">vs 2 equal cap players</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How the BWS formula works</h2></div>
+  <div class="card prose">
+    <span class="formula">BWS rank = global rank ^ (0.9937 ^ (badges²))
+BWS pp   = pp + f(BWS rank) − f(global rank)
+value    = BWS pp − (1 − m) · w · ln(1 + exp((BWS pp − t) ÷ w))
+f(r)     = 33,029 − 4,120·x + 266.1·x² − 10.24·x³,  x = ln r
+
+t = <span data-pc="t">13,550</span>   w = <span data-pc="w">500</span>   m = <span data-pc="m">0.08</span>   (the same curve as the pp curve page, saved separately)
+<span data-pc="cap">20,000</span> cap: the top BWS-pp player (<span data-pc="T">19,923</span>) is worth <span data-pc="vT">14,060</span>, so the weakest partner anyone needs is <span data-pc="floor">#69,369</span></span>
+    <p><b>BWS rank.</b> The standard badge-weighted seeding rule: global rank ^ (0.9937 ^ (badges²)). Each badge pulls the exponent below 1, and the pull grows with the square of the count: 1 badge turns #1,000 into #957, 3 badges into #683, 5 badges into #364.</p>
+    <p><b>BWS pp.</b> The curve works in pp, so the BWS rank is turned back into pp with f, a curve of pp against rank fitted on the latest data pulled: the Turkish top 1000 (ranking of 2026-11-28) plus the global top 50 (2026-12-01), <span data-bws="pts">1,050</span> players from #1 to #122,120. f is a cubic in ln rank and each decade of rank (#1–9, #10–99, …) weighs the same, so the few players near the top count as much as the many below. It misses real pp by <span data-bws="rmse">97</span>pp on average (root mean square) and by about 130pp or less at every rank from #13 down; the straight line the rest of the dashboard uses runs 1,000–3,000pp low in the global top 60, which is where Raikouhou’s BWS rank lands. The player keeps their own pp and gains only the difference between the two ranks, so a player without badges is fed exactly their own pp and costs the same as on the <a href="ppcurve.html">pp curve</a> page.</p>
+    <p><b>Where the badges come from.</b> The osu! profiles of the top 150 Turkish players by pp, read once and stored with the data (<span class="mono">fetch_badges.py</span>). Only tournament badges count: mapping, pooling and other contribution badges (World Cup beatmapping, Mappers’ Guild and the like) are left out, as BWS rules usually do. Players below the top 150 count as 0 badges. <span data-bws="n">–</span> of the 150 have at least one tournament badge.</p>
+    <p><b>The curve.</b> t, w and m work exactly as on the pp curve page and start from its defaults, but those were fitted without badges: a star with badges now costs more and gets a weaker partner. Drag the handles to refit; this page keeps its own settings.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

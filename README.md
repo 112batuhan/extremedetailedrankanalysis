@@ -10,6 +10,7 @@ capped tournament.
 |---|---|
 | `api.py` | rate-limited, disk-cached o!TR + osu! clients (1 request / 1.5 s each; o!TR key limit is 60/min) |
 | `fetch_players.py` | osu! API: top 1000 (`TOP_N`) of the TR performance ranking -> `data/players.json` |
+| `fetch_badges.py` | osu! API: profile badges of the top 150 (`TOP_N`) -> `data/badges.json`, and `bd` (tournament badge count) into the dashboard data files |
 | `fetch_otr.py` | o!TR: player profile -> `/players/{id}/stats` (its `rating.adjustments` list every rated match with its matchId, last 3 y) -> match details -> tournament pools (SR per mod) |
 | `fetch_extra.py` | o!TR beatmap stats for every played map, osu! API fallback for matches o!TR has no scores for |
 | `analyze.py` | the skill model (below) |
@@ -259,6 +260,16 @@ Other formulas:
   Shinkiro's #40k–60k target can't be met from pp alone (11,654pp; he gets ~#19k). For a
   given t and w, `m = 1 − (T − (cap − (N−1)·Q)) / (w·ln(1 + exp((T − t)/w)))` lets the top
   player (T pp) reach partners of Q pp. Teams of three keep t = 11,000, w = 500, m = 0.81.
+* **BWS** (`ppbws.html`, `ppbws3.html`): the pp curve fed BWS pp. BWS rank =
+  `rank^(0.9937^(badges²))`; BWS pp = `pp + f(BWS rank) − f(rank)`, so players without
+  badges cost the same as on the pp curve. f (`model.bws_pp`, `fetch_badges.bws_curve`) is a
+  cubic in ln rank fitted on the TR top 1000 plus the global top 50, each rank decade weighted
+  equally: RMSE ~97pp, ≤ ~130pp off from #13 down (the straight `pp_rank` line is 1,000–3,000pp
+  low in the global top 60). Badges come from `fetch_badges.py` (osu! profiles of the TR top
+  150 by pp → `data/badges.json`, `bd` in the data files); only tournament badges count
+  (mapping, pooling and contribution badges are left out, `api.tourney_badges`). At the pp
+  curve defaults: Raikouhou (9 badges, BWS #12, 24,375 BWS pp) gets ~#84k, spray- ~#50k,
+  Shinkiro (4 badges) ~#38k.
 * **Skill**: `α + β·E[share]`, the straight-line fit of the rank formula to
   typical skill at this K, applied to the measured skill.
 * **Hybrid**: `Rank value + λ·β·(E[share | measured skill] − E[share | typical for rank])`.
