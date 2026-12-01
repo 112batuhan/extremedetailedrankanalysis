@@ -1,4 +1,4 @@
-// Shared by every dashboard page. <body data-page="overview|skillpp|rank|hybrid|skill"> picks what renders.
+// Shared by every dashboard page. <body data-page="overview|skillpp|ppcurve|rank|hybrid|skill"> picks what renders.
 // Overview: formula-independent ratings, map predictor, rate any player, charts, validation, method.
 // Formula pages: that formula's fairness, values, team checker and only the settings it depends on.
 (async function(){
@@ -51,11 +51,13 @@ const FLOORS = [20000,30000,40000,50000,60000,75000,100000,125000,150000,200000,
 // a team of three keeps its own cap (default 30,000 = the same 10,000 per player) and its own per-formula settings
 const SH = store.get("tsi.shared",{}), LO = store.get("tsi."+PAGE+(N===3?"3":""),{});
 const S = {cap:(N===3?SH.cap3||30000:SH.cap||20000), K:0, pool:SH.pool||+D.pool.median.toFixed(2), poolMode:SH.poolMode||"level",
-  lam:LO.lam==null?1:LO.lam, c:LO.c||0, ppFloor:LO.ppFloor==null?true:LO.ppFloor,
+  lam:LO.lam==null?1:LO.lam, c:LO.c||0, ppFloor:LO.ppFloor==null?true:LO.ppFloor, // pp curve defaults (2 players) fitted on 2026-12-01 to: 10,000pp worth exactly 10,000; Raikouhou's partner #60–80k (gets ~#69k);
+  // spray-'s partner #40–60k (gets ~#50k). Shinkiro's #40–60k target can't be met from pp alone (gets ~#19k).
+  pcT:LO.pcT>0?LO.pcT:(N===3?11000:13550), pcW:LO.pcT>0&&LO.pcW>0?LO.pcW:500, pcM:LO.pcT>0&&LO.pcM>=0?LO.pcM:(N===3?0.81:0.08),
   f:FORM||"skillpp", A:26911, B:1890, limit:FLOORS.includes(SH.floor)?SH.floor:150000, sel:null, sort:FORM?"v":"th", dir:-1, src:"all", q:""};
-function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode,floor:S.limit}));
-  if(FORM) store.set("tsi."+PAGE+(N===3?"3":""),{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor});}
-const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula"};
+function save(){store.set("tsi.shared",Object.assign(store.get("tsi.shared",{}),{[N===3?"cap3":"cap"]:S.cap,pool:S.pool,poolMode:S.poolMode},FORM==="ppcurve"?{}:{floor:S.limit}));
+  if(FORM) store.set("tsi."+PAGE+(N===3?"3":""),{K:S.K,lam:S.lam,c:S.c,ppFloor:S.ppFloor,pcT:S.pcT,pcW:S.pcW,pcM:S.pcM});}
+const NAME = {rank:"Rank formula",hybrid:"Hybrid formula",skill:"Skill formula",skillpp:"Skill-pp formula",ppcurve:"pp curve formula"};
 const Kgrid = [0,5,10,20,35,50,75,100,150,200,300,500,750,1000,1500,2000,3000,5000,7500,10000,15000,20000,30000];
 const fmt = (x,d=0) => x==null||isNaN(x) ? "–" : x.toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
 const erf = x => {const t=1/(1+.3275911*Math.abs(x));const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
@@ -140,9 +142,29 @@ function sppOf(p){
   if(isMeas(p)){const s=skillPP(p.th); return S.ppFloor? Math.max(s,own) : s;}
   return (!S.ppFloor && p.th!=null) ? skillPP(p.th) : own;
 }
-function valueTyp(r,f=S.f,K=S.K,af=AF){return f==="skillpp"? vPP(ppAt(r)) : f==="skill"? af.alpha+af.beta*share(thTyp(r)) : vRank(r,K)}
+// pp curve formula, from own pp only, one smooth formula (no knee, no pieces). Three numbers set on the page:
+//   t  the turn: the pp where the bend is at its middle
+//   w  the turn width, an exponential scale in pp: below the turn the discount grows like exp((pp − t)/w),
+//      so a small w keeps value ≈ pp until just before t and then turns sharply
+//   m  the slope after the turn: what each extra pp is worth well above t (0 to 1)
+// value = pp − (1 − m) · w · ln(1 + exp((pp − t)/w))
+// Its slope is 1 − (1 − m)/(1 + exp(−(pp − t)/w)): about 1 well below t, m well above, smooth in between,
+// and never below m, so more pp never costs less.
+const PC_TOP = (()=>{ let t=0; for(const p of D.players) if(p.pp>t) t=p.pp; return t; })();
+const softplus = z => z>30 ? z : Math.log1p(Math.exp(z));
+const vPow = pp => pp - (1-S.pcM)*S.pcW*softplus((pp-S.pcT)/S.pcW);
+// where the turn visibly starts: the slope is down 10% of the way to m (σ = 0.1 → pp = t − w·ln 9)
+const PC_START = Math.log(9);
+// the slope after the turn that makes the top-pp player worth v (clamped to 0–1)
+const pcMfor = v => clamp(1-(PC_TOP-v)/(S.pcW*softplus((PC_TOP-S.pcT)/S.pcW)), 0, 1);
+// what is left for each teammate of the top-pp player, and the typical rank worth that
+const pcLeft = () => (S.cap-vPow(PC_TOP))/(N-1);
+const pcFloor = () => { const v=pcLeft(); return v>0 ? rankFor(v,"ppcurve") : 5e7; };
+if(FORM==="ppcurve") Object.defineProperty(S,"limit",{get:pcFloor, set(){}, enumerable:true});
+function valueTyp(r,f=S.f,K=S.K,af=AF){return f==="skillpp"? vPP(ppAt(r)) : f==="ppcurve"? vPow(ppAt(r)) : f==="skill"? af.alpha+af.beta*share(thTyp(r)) : vRank(r,K)}
 function valueOf(p,f=S.f,K=S.K,af=AF,lam=S.lam){ // p: {gr, th?, ppIn?}
   if(f==="skillpp") return Math.min(vPP(sppOf(p)), sppCeiling());
+  if(f==="ppcurve") return vPow(ownPP(p));
   if(!p.gr) return NaN;
   if(f==="rank") return vRank(p.gr,K);
   const known = p.th!=null;
@@ -195,10 +217,18 @@ if($("#K")){
   $("#K").oninput=e=>{S.K=KfromSlider(+e.target.value);update()};
   if($("#Kbest")) $("#Kbest").onclick=()=>{const b=bestK(kForm); if(b){S.K=b.K;$("#K").value=sliderFromK(S.K);update()}};
 }
+// pp curve: drift of the stars' best teams for each slope-after-the-turn m at the current turn and width
+const MGRID = d3.range(0, 1.001, 0.05).map(x=>+x.toFixed(2));
+function mScan(){ const keep=S.pcM; try{ return MGRID.map(v=>{S.pcM=v; return {m:v,...FAIR("ppcurve",0)};}); } finally { S.pcM=keep; } }
+function bestM(){ let b=null; for(const r of mScan()) if(r.blocked===0&&(!b||r.dev<b.dev)) b=r; return b; }
+// typed numbers: only positive values are taken, so a half-typed field never breaks the page
+[["pcT",0,Infinity],["pcW",0,Infinity],["pcM",1,1]].forEach(([key,zeroOk,max])=>{ const el=$("#"+key); if(!el) return; el.value=S[key];
+  el.oninput=e=>{ const v=parseFloat(e.target.value); if(isFinite(v)&&v<=max&&(v>0||(zeroOk&&v===0))){ S[key]=v; update(); } }; });
+if($("#Mbest")) $("#Mbest").onclick=()=>{const b=bestM(); if(b){S.pcM=b.m; $("#pcM").value=b.m; update()}};
 const bind=(id,key,ev="oninput",read=e=>+e.target.value)=>{const el=$("#"+id); if(!el) return;
   if(el.type==="checkbox") el.checked=S[key]; else el.value=S[key]; el[ev]=e=>{S[key]=read(e);update()};};
 (function floorControl(){
-  const cap=$("#cap"); if(!FORM||!cap) return;
+  const cap=$("#cap"); if(!FORM||FORM==="ppcurve"||!cap) return;
   const box=document.createElement("div"); box.className="ctl";
   box.innerHTML=`<label for="floor">Floor rank</label><div class="row"><input id="floor" type="range" min="0" max="${FLOORS.length-1}" step="1"><output id="floorO" class="floor-o"></output></div>`;
   cap.closest(".ctl").after(box);
@@ -217,6 +247,17 @@ function syncOut(){
   // every "#150,000" in the page copy follows the setting
   $$("[data-floor]").forEach(e=>e.textContent="#"+fmt(S.limit)); set("lamO",S.lam.toFixed(2)); set("bendO",(S.c>0?"+":"")+(S.c||0).toFixed(2));
   if($("#Kbest")){const b=bestK(kForm); $("#Kbest").disabled=!b||b.K===S.K; $("#Kbest").textContent=b&&b.K===S.K?"At fairest K":"Use fairest K"+(b?` (${fmt(b.K)})`:"");}
+  if(FORM==="ppcurve"){
+    const lim=S.limit, left=pcLeft();
+    if($("#pcFloorO")) $("#pcFloorO").innerHTML=left>0?`#${fmt(lim)} <span class="muted">· ${fmt(ppAt(lim))}pp</span>`:`<span style="color:var(--bad)">none fits</span>`;
+    // live constants wherever the page prints them
+    $$("[data-pc=t]").forEach(x=>x.textContent=fmt(S.pcT)); $$("[data-pc=w]").forEach(x=>x.textContent=fmt(S.pcW));
+    $$("[data-pc=start]").forEach(x=>x.textContent=fmt(S.pcT-PC_START*S.pcW)); $$("[data-pc=v10]").forEach(x=>x.textContent=fmt(vPow(S.cap/N))); $$("[data-pc=half]").forEach(x=>x.textContent=fmt(S.cap/N));
+    $$("[data-pc=m]").forEach(x=>x.textContent=+S.pcM.toFixed(3));
+    $$("[data-pc=T]").forEach(x=>x.textContent=fmt(PC_TOP)); $$("[data-pc=vT]").forEach(x=>x.textContent=fmt(vPow(PC_TOP)));
+    $$("[data-pc=cap]").forEach(x=>x.textContent=fmt(S.cap)); $$("[data-pc=floor]").forEach(x=>x.textContent=left>0?"#"+fmt(lim):"no one");
+    if($("#Mbest")){const b=bestM(), at=b&&Math.abs(b.m-S.pcM)<1e-9; $("#Mbest").disabled=!b||at; $("#Mbest").textContent=at?"At fairest m":"Use fairest m"+(b?` (${b.m.toFixed(2)})`:"");}
+  }
   syncPoolMode();
 }
 function syncPoolMode(){
@@ -261,7 +302,9 @@ const COLS = {
   rank:["srank","u","cr","gr","th","v","src"],
   hybrid:["srank","u","cr","gr","th","vr","bonus","v","src"],
   skill:["srank","u","cr","gr","th","exp","v","src"],
+  ppcurve:["srank","u","cr","gr","pp","th","v","pcd","src"],
 }[PAGE];
+COL.pcd={h:"vs own pp",n:1,c:p=>isNaN(p.pcd)?"–":signed(p.pcd)};
 const ROWS = FORM ? P.concat(RATED.map(p=>Object.assign(p,{rated:true,srcKey:"r"}))) : P;
 function rowsComputed(){
   [...P].sort((a,b)=>b.th-a.th).forEach((p,i)=>p.srank=i+1);
@@ -269,6 +312,7 @@ function rowsComputed(){
     if(!FORM) return;
     p.vr=p.gr?vRank(p.gr):NaN; p.v=valueOf(p,FORM);
     if(FORM==="hybrid") p.bonus=p.v-p.vr;
+    if(FORM==="ppcurve") p.pcd=p.v-ownPP(p);
     if(FORM==="skillpp"){p.spp=sppOf(p); p.capped=vPP(p.spp)>sppCeiling(); p.floored=S.ppFloor&&isMeas(p)&&skillPP(p.th)<p.pp;}
   });
 }
@@ -502,12 +546,13 @@ function renderEq(){
 function renderVerdict(){
   const d=fairness(FORM,S.K), r1=stars[0], t=starTest(r1), re=rankFor(S.cap/2);
   const cls=isNaN(d.dev)?"no":d.dev<=.03?"ok":d.dev<=.08?"mid":"no";
-  const kTxt=FORM==="skillpp"?"":`, K = ${fmt(S.K)}`;
+  const kTxt=FORM==="skillpp"||FORM==="ppcurve"?"":`, K = ${fmt(S.K)}`;
   const tests=stars.slice(1).map(p=>({p,t:starTest(p)})).filter(x=>x.t.ok); // the top star has its own box
   const worst=tests.length?tests.reduce((a,b)=>Math.abs(b.t.win-.5)>Math.abs(a.t.win-.5)?b:a):null;
   const note={skill:'Fair by construction inside the model. In practice it is only as fair as the ratings are accurate.',
     skillpp:`Includes a ceiling of ${fmt(sppCeiling())} so the strongest player can still register.`,
     rank:'Uses global rank only. Players who outplay their rank are not seen.',
+    ppcurve:'Uses own pp only. Players who outplay their pp are not seen.',
     hybrid:`Rank value plus ${S.lam.toFixed(2)} × the measured form bonus.`}[FORM];
   $("#verdict").innerHTML=`<div class="card vbox"><span class="small muted">Average drift of the top 20 stars’ best teams</span>
     <div class="big">±${isNaN(d.dev)?"–":(d.dev*100).toFixed(1)}<small>% from 50%</small></div>
@@ -524,7 +569,7 @@ function renderVerdict(){
 function renderStars(){
   $("#stars tbody").innerHTML=stars.map(p=>{const t=starTest(p);
     const w=t.ok?t.win:null; const cls=w==null?"no":Math.abs(w-.5)<=.03?"ok":Math.abs(w-.5)<=.08?"mid":"no";
-    return `<tr><td>${p.u} <span class="muted small">#${fmt(p.gr)}</span></td><td class="n">${fmt(t.vs)}</td><td class="n">${t.ok?"#"+fmt(t.rp):"<span class='muted'>needs #"+fmt(t.need)+"</span>"}</td><td class="n"><span class="pill ${cls}">${w==null?"can’t register":(w*100).toFixed(0)+"%"}</span></td></tr>`}).join("");
+    return `<tr><td>${p.u} <span class="muted small">#${fmt(p.gr)}</span></td><td class="n">${fmt(t.vs)}</td><td class="n">${t.ok?"#"+fmt(t.rp):"<span class='muted'>"+(t.need>=4.9e7?"no partner cheap enough":"needs #"+fmt(t.need))+"</span>"}</td><td class="n"><span class="pill ${cls}">${w==null?"can’t register":(w*100).toFixed(0)+"%"}</span></td></tr>`}).join("");
 }
 function renderK(){
   const el=$("#kchart"); if(!el) return; el.innerHTML="";
@@ -553,6 +598,93 @@ function renderK(){
     .on("mousemove",(e,d)=>showTip(e,`${NAME[d.f]}, K = ${fmt(d.K)}<br>average drift ±${(d.dev*100).toFixed(1)}% from 50%${d.blocked?`<br>${d.blocked} star(s) cannot register`:""}`)).on("mouseleave",hideTip);
   const b=bestK(main.f);
   $("#kNote").innerHTML=`Grey bands: at that K some star needs a partner worse than #${fmt(S.limit)}${N===3?", or a third of the cap is worth more than the #1 player (the cap does not bind)":""}. Fairest K at this cap: <b class="mono">${b?fmt(b.K):"none"}</b>${b?` (±${(b.dev*100).toFixed(1)}%)`:""}.`;
+}
+// pp curve page: drift by final slope m, and the curve itself against own pp
+function renderPC(){
+  if(FORM!=="ppcurve") return;
+  const fr=$("#mchart");
+  if(fr){ fr.innerHTML="";
+    const W=Math.min(560,fr.clientWidth||520),H=240,m={l:44,r:12,t:12,b:34}, pts=mScan();
+    const x=d3.scaleLinear().domain([MGRID[0],MGRID[MGRID.length-1]]).range([m.l,W-m.r]);
+    const y=d3.scaleLinear().domain([0,Math.max(.05,d3.max(pts,d=>isNaN(d.dev)?0:d.dev))*1.1]).range([H-m.b,m.t]);
+    const svg=d3.select(fr).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%");
+    svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
+    svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(6).tickFormat(d3.format(".1f")));
+    svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d=>"±"+(d*100).toFixed(0)+"%"));
+    svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-4).attr("text-anchor","middle").text(`m, the slope after the turn (turn ${fmt(S.pcT)}pp, width ${fmt(S.pcW)})`);
+    const step=(x(MGRID[1])-x(MGRID[0]))/2;
+    pts.forEach(d=>{if(d.blocked>0) svg.append("rect").attr("x",x(d.m)-step).attr("width",2*step).attr("y",m.t).attr("height",H-m.b-m.t).attr("fill","var(--surface-2)")});
+    svg.append("path").attr("d",d3.line().defined(d=>!isNaN(d.dev)).x(d=>x(d.m)).y(d=>y(d.dev))(pts)).attr("fill","none").attr("stroke","var(--s1)").attr("stroke-width",2);
+    const xe=x(clamp(S.pcM,MGRID[0],MGRID[MGRID.length-1]));
+    svg.append("line").attr("x1",xe).attr("x2",xe).attr("y1",m.t).attr("y2",H-m.b).attr("stroke","var(--accent)").attr("stroke-width",1.5);
+    svg.append("text").attr("x",xe+5).attr("y",m.t+10).text("m = "+(+S.pcM.toFixed(3))).style("fill","var(--ink)");
+    svg.append("g").selectAll("circle").data(pts.filter(d=>!isNaN(d.dev))).join("circle").attr("cx",d=>x(d.m)).attr("cy",d=>y(d.dev)).attr("r",8).attr("fill","transparent")
+      .on("mousemove",(e,d)=>showTip(e,`m = ${d.m.toFixed(2)}<br>average drift ±${(d.dev*100).toFixed(1)}% from 50%${d.blocked?`<br>${d.blocked} star(s) cannot register`:""}`)).on("mouseleave",hideTip);
+    const bb=bestM();
+    $("#mNote").innerHTML=`Grey bands: at that m the top-pp player is worth more than the cap leaves room for, so they cannot register. Fairest m at this turn, width and cap: <b class="mono">${bb?bb.m.toFixed(2):"none"}</b>${bb?` (±${(bb.dev*100).toFixed(1)}%)`:""}.`;
+  }
+  renderCurve();
+}
+// The big curve on the pp curve pages. Three handles set the numbers by dragging:
+//   turn start (left/right) → width w, turn (left/right) → t, top player (up/down) → m.
+// While dragging only this chart and the number fields move; the rest of the page catches up on release.
+function renderCurve(){
+  const fc=$("#pccurve"); if(!fc) return; fc.innerHTML="";
+  const W=Math.max(320,fc.clientWidth||900), H=Math.round(clamp(W*0.48,320,520)), m={l:56,r:24,t:18,b:46};
+  const lo=3000, hi=Math.ceil((PC_TOP+1500)/1000)*1000, xs=d3.range(lo,hi+1,50);
+  const x=d3.scaleLinear().domain([lo,hi]).range([m.l,W-m.r]), y=d3.scaleLinear().domain([lo,hi]).range([H-m.b,m.t]);
+  const svg=d3.select(fc).append("svg").attr("viewBox",`0 0 ${W} ${H}`).attr("width","100%").style("touch-action","none");
+  svg.append("g").attr("class","grid").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(8).tickSize(-(W-m.l-m.r)).tickFormat("")).select(".domain").remove();
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(Math.min(12,Math.floor(W/70))).tickFormat(d=>fmt(d/1000)+"k"));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(8).tickFormat(d=>fmt(d/1000)+"k"));
+  svg.append("text").attr("x",(m.l+W-m.r)/2).attr("y",H-8).attr("text-anchor","middle").text("Own pp");
+  svg.append("text").attr("transform",`translate(14,${(m.t+H-m.b)/2}) rotate(-90)`).attr("text-anchor","middle").text("Value");
+  svg.append("path").attr("d",d3.line().x(d=>x(d)).y(d=>y(d))([lo,hi])).attr("fill","none").attr("stroke","var(--pt-muted)").attr("stroke-width",1.5).attr("stroke-dasharray","4 3");
+  svg.append("text").attr("x",x(hi)-4).attr("y",y(hi)+14).attr("text-anchor","end").attr("class","small").text("value = pp").style("fill","var(--ink-2)");
+  const turnBand=svg.append("rect").attr("y",m.t).attr("height",H-m.b-m.t).attr("fill","var(--surface-2)").style("pointer-events","none");
+  const curve=svg.append("path").style("pointer-events","none").attr("fill","none").attr("stroke","var(--s1)").attr("stroke-width",2.5);
+  // reference points (not draggable): the top player's partner and the equal cap team
+  const ref=svg.append("g").style("pointer-events","none");
+  const handles=[
+    {k:"start", label:()=>`turn starts ${fmt(S.pcT-PC_START*S.pcW)}pp`, px:()=>S.pcT-PC_START*S.pcW, axis:"x",
+     set:(pp)=>{ S.pcW=Math.round(clamp((S.pcT-pp)/PC_START,20,S.pcT/PC_START)/10)*10; }},
+    {k:"turn", label:()=>`turn ${fmt(S.pcT)}pp`, px:()=>S.pcT, axis:"x",
+     set:(pp)=>{ S.pcT=Math.round(clamp(pp,lo+PC_START*S.pcW,hi)/50)*50; }},
+    {k:"top", label:()=>`top ${fmt(PC_TOP)}pp → ${fmt(vPow(PC_TOP))}`, px:()=>PC_TOP, axis:"y",
+     set:(_,v)=>{ S.pcM=Math.round(pcMfor(v)*100)/100; }},
+  ];
+  // hover targets along the curve sit under the handles, so they never catch a drag
+  const hover=svg.append("g");
+  const hg=svg.append("g").selectAll("g").data(handles).join("g").attr("class","pc-handle").style("cursor",d=>d.axis==="x"?"ew-resize":"ns-resize");
+  hg.append("circle").attr("r",18).attr("fill","transparent");
+  hg.append("circle").attr("r",7).attr("fill","var(--accent)").attr("stroke","var(--bg)").attr("stroke-width",2);
+  hg.append("text").attr("class","small").style("fill","var(--ink)").style("pointer-events","none");
+  function draw(){
+    curve.attr("d",d3.line().x(d=>x(d)).y(d=>y(vPow(d)))(xs));
+    const a0=clamp(S.pcT-PC_START*S.pcW,lo,hi), a1=clamp(S.pcT+PC_START*S.pcW,lo,hi);
+    turnBand.attr("x",x(a0)).attr("width",Math.max(0,x(a1)-x(a0)));
+    hg.attr("transform",d=>{const pp=clamp(d.px(),lo,hi); return `translate(${x(pp)},${y(clamp(vPow(pp),lo,hi))})`;});
+    // labels: turn start above-left, turn below-right, top below-left, so the three never collide
+    hg.select("text").attr("x",d=>d.k==="turn"?12:-12).attr("y",d=>d.k==="start"?-14:22)
+      .attr("text-anchor",d=>d.k==="turn"?"start":"end").text(d=>d.label());
+    ref.selectAll("*").remove();
+    const vT=vPow(PC_TOP), left=(S.cap-vT)/(N-1), eqV=S.cap/N;
+    const ppFor=v=>{ let a=1,b=hi*3; for(let i=0;i<60;i++){const c=(a+b)/2; if(vPow(c)<v) a=c; else b=c;} return (a+b)/2; };
+    [[left>0?ppFor(left):null, left>0?`partner ${fmt(ppFor(left))}pp · #${fmt(rankFromPP(ppFor(left)))}`:"no partner fits", 1],
+     [ppFor(eqV), `${N} × ${fmt(ppFor(eqV))}pp fill the cap`, -1]].forEach(([pp,t,side])=>{
+      if(pp==null||pp<lo||pp>hi) return; const cx=x(pp), cy=y(vPow(pp));
+      ref.append("circle").attr("cx",cx).attr("cy",cy).attr("r",5).attr("fill","var(--bg)").attr("stroke","var(--ink-2)").attr("stroke-width",1.5);
+      ref.append("text").attr("x",cx+(side>0?-10:10)).attr("y",cy+(side>0?-10:38)).attr("text-anchor",side>0?"end":"start").attr("class","small").text(t).style("fill","var(--ink-2)");});
+  }
+  const syncFields=()=>{ [["pcT",S.pcT],["pcW",S.pcW],["pcM",S.pcM]].forEach(([id,v])=>{const el=$("#"+id); if(el) el.value=v;});
+    $$("[data-pc=t]").forEach(e=>e.textContent=fmt(S.pcT)); $$("[data-pc=w]").forEach(e=>e.textContent=fmt(S.pcW)); $$("[data-pc=m]").forEach(e=>e.textContent=+S.pcM.toFixed(3)); };
+  hg.call(d3.drag().subject(ev=>({x:ev.x,y:ev.y}))
+    .on("start",function(){ d3.select(this).raise(); hideTip(); })
+    .on("drag",(ev,d)=>{ d.set(x.invert(ev.x), y.invert(ev.y)); syncFields(); draw(); })
+    .on("end",()=>update()));
+  draw();
+  hover.selectAll("circle").data(xs.filter((d,i)=>i%10===0)).join("circle").attr("cx",d=>x(d)).attr("cy",d=>y(clamp(vPow(d),lo,hi))).attr("r",6).attr("fill","transparent")
+    .on("mousemove",(e,d)=>showTip(e,`${fmt(d)}pp (typical #${fmt(rankFromPP(d))})<br>value ${fmt(vPow(d))} (${signed(vPow(d)-d)})`)).on("mouseleave",hideTip);
 }
 function parseEntry(s){
   s=(s||"").trim();
@@ -1240,7 +1372,7 @@ function renderSppRef(){
 }
 function update(){
   AF=affine(S.K); save(); syncOut(); rowsComputed(); renderTable();
-  if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderTeam(); scheduleSupply();} renderK();}
+  if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderTeam(); scheduleSupply();} renderK(); renderPC();}
   else if(DRAFT) scheduleDraftSim();
   else {renderRated(); renderMap(); if(S.sel) renderDetail();}
 }
@@ -1260,5 +1392,5 @@ if(FORM){
     $("#rateBtn").disabled=true;$("#rateU").disabled=true;$("#rateMsg").textContent="Rating players needs the dashboard server (python serve.py, or the hosted copy).";});
 }
 update();
-addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderMap();if(S.sel)renderDetail();if(FORM)renderSupply();if(DRAFT&&DLAST)renderDxCharts(DLAST)},200)});
+addEventListener("resize",()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{renderPP();renderK();renderPC();renderMap();if(S.sel)renderDetail();if(FORM)renderSupply();if(DRAFT&&DLAST)renderDxCharts(DLAST)},200)});
 })();

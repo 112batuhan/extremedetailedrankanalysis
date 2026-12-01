@@ -26,6 +26,15 @@
         ],
         "createdAt": "2026-11-30T12:59:51.098Z",
         "reason": "Claude: L31 is the full-width settings bar whose .wrap pads its controls; L93/L110 are table wrappers whose cells use the shared .42rem/.6rem padding, same as the maps.html exception"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "dashboard/ppcurve.html"
+        ],
+        "createdAt": "2026-12-01T16:56:54.030Z",
+        "reason": "Claude triage: shared .bar/.tablebox components copied from rank.html; .bar .wrap has padding-block .65rem and th/td have .42rem .6rem padding, so text is inset; same findings pre-exist on method.html and draft3.html"
       }
     ]
   }

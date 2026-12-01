@@ -15,6 +15,7 @@
   <div class="links">
     <a href="index.html" aria-current="page">Overview</a>
     <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="ppcurve.html">pp curve</a>
     <a href="rank.html">Rank</a>
     <a href="hybrid.html">Hybrid</a>
     <a href="skill.html">Skill</a>
@@ -45,12 +46,15 @@
 <main class="wrap">
 
 <section aria-labelledby="f-h">
-  <div class="sec-head"><h2 id="f-h">Four value formulas</h2>
+  <div class="sec-head"><h2 id="f-h">Five value formulas</h2>
   <p class="ink2">A 2v2 ScoreV2 map is won by the higher <i>sum</i> of two scores, so a cap is fair when value is a straight line in expected score. Each formula has its own page with only the settings it uses: its cap fairness, every player’s value, and a team checker. The team cap carries over between them. Each formula also has a teams-of-three page (<b>Team size</b> in its settings bar), which tests five ways a team of three can spend its cap.</p></div>
   <div class="flist">
     <a href="skillpp.html"><h3>Skill-pp <span class="rec">recommended</span></h3>
       <p class="small ink2">Value from the pp a player’s tournament scores play like. Linear in expected score, so no K to tune. Settings: cap, pp floor, edge bend.</p><span class="go">Open →</span>
       <span class="formula">value = 0.75 · skill-pp + 2400</span></a>
+    <a href="ppcurve.html"><h3>pp curve</h3>
+      <p class="small ink2">Own pp in one smooth formula: about own pp below a turn, less per extra pp past it, so the strongest players can take a much weaker partner. Shape it by dragging the curve. Settings: cap, turn t, width w, slope after the turn m.</p><span class="go">Open →</span>
+      <span class="formula">value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w))</span></a>
     <a href="rank.html"><h3>Rank</h3>
       <p class="small ink2">The existing formula, from global rank alone. Settings: cap, K.</p><span class="go">Open →</span>
       <span class="formula">value = 26911 − 1890·ln(rank + K) − 1890·K/(rank + K)</span></a>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pp curve formula · Türkiye Skill Index</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="ppcurve">
+<nav class="nav" aria-label="Pages"><div class="wrap">
+  <a class="brand" href="index.html">Türkiye Skill Index</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="skillpp.html">Skill-pp <span class="rec">recommended</span></a>
+    <a href="ppcurve.html" aria-current="page">pp curve</a>
+    <a href="rank.html">Rank</a>
+    <a href="hybrid.html">Hybrid</a>
+    <a href="skill.html">Skill</a>
+    <a href="draft3.html">Draft 3v3</a>
+  </div>
+  <a class="aux" href="maps.html">Map library</a>
+  <a class="aux" href="method.html">How it works</a>
+</div></nav>
+
+<header class="wrap hero">
+  <h1>pp curve formula</h1>
+  <p class="lede">Value from own pp alone, in one smooth formula. Below a turn a player counts at about their pp, so the cap keeps its meaning; past it each extra pp is worth less, so the strongest players can take a much weaker partner. Shape it by dragging the curve, or type the three numbers.</p>
+  <span class="formula">value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w))
+turn t = <span data-pc="t">13,550</span>   width w = <span data-pc="w">500</span>   m = <span data-pc="m">0.08</span></span>
+</header>
+
+<div class="bar" role="region" aria-label="pp curve formula settings">
+  <div class="wrap">
+    <div class="ctl"><label for="cap">Team cap</label><div class="row"><input id="cap" type="range" min="14000" max="26000" step="250" value="20000"><output id="capO"></output></div></div>
+    <div class="ctl"><label for="pcT">t, the turn (pp)</label><div class="row"><input id="pcT" type="number" min="1000" step="50" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcW">w, turn width (smaller = sharper)</label><div class="row"><input id="pcW" type="number" min="10" step="10" inputmode="decimal" style="width:6.5rem" class="mono"></div></div>
+    <div class="ctl"><label for="pcM">m, slope after the turn (0–1)</label><div class="row"><input id="pcM" type="number" min="0" max="1" step="0.01" inputmode="decimal" style="width:6.5rem" class="mono"><button type="button" class="btn ghost" id="Mbest" style="padding:.2rem .5rem;font-size:.78rem">Use fairest m</button></div></div>
+    <div class="ctl"><label>Weakest teammate needed</label><output id="pcFloorO" class="floor-o mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output><span class="small muted" style="white-space:nowrap">next to the top-pp player, from t, w and m</span></div>
+    <div class="ctl"><label for="pool">Pool level ★</label><div class="row"><input id="pool" type="range" min="4.5" max="8" step="0.05" value="6.3"><output id="poolO"></output></div></div>
+    <div class="ctl"><label>Maps used</label>
+      <div class="seg" id="poolMode" role="group" aria-label="Maps used for expected scores">
+        <button type="button" data-p="level" aria-pressed="true">Star level</button>
+        <button type="button" data-p="maps" aria-pressed="false" disabled>Mappool</button>
+      </div></div>
+    <div class="ctl" style="padding-left:.9rem;border-left:1px solid var(--line)"><label>Equal cap team</label>
+      <output id="eqO" class="mono" style="font-size:.88rem;white-space:nowrap" aria-live="polite"></output>
+      <span id="eqS" class="small muted" style="white-space:nowrap"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<section aria-labelledby="ans-h">
+  <div class="sec-head"><h2 id="ans-h">How fair is the cap?</h2>
+  <p class="ink2">Each Turkish star registers with the strongest partner the cap allows and faces two equal players at the cap. 50% is perfectly fair. Partners and cap-level opponents are treated as typical players for their global rank.</p></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-labelledby="curve-h">
+  <div class="sec-head"><h2 id="curve-h">Shape the curve</h2>
+  <p class="ink2">Drag the orange handles. <b>Turn starts</b> (left or right) sets how sharp the turn is, <b>turn</b> moves where it happens, and <b>top</b> (up or down) sets what the top-pp player is worth, which decides the slope after the turn. The number fields above follow, and the rest of the page updates when you let go. Hollow points: the top player’s weakest partner, and the two equal players that fill the cap.</p></div>
+  <div class="card"><div id="pccurve"></div>
+    <p class="small muted">Dashed: value = pp. Shaded: the turn, from where the slope has dropped 10% of the way to m until it is 90% there. Hover the curve for any pp’s value.</p></div>
+</section>
+
+<section aria-labelledby="teams-h">
+  <div class="sec-head"><h2 id="teams-h">Teams at these settings</h2></div>
+  <div class="grid2"><div class="card"><h3>Fairness by m</h3><p class="small muted" style="margin:.3rem 0 .4rem">How far the stars’ best teams drift from 50% for each m at the current turn and width, on average over the top 20 measured stars. Lower is fairer.</p><div id="mchart"></div><p class="small muted" id="mNote"></p></div>
+  <div class="card"><h3>Every star’s best team</h3><p class="small muted" style="margin:.3rem 0 .6rem">The strongest partner the cap allows, against two equal cap players.</p><div class="tablebox" style="max-height:380px"><table id="stars"><thead><tr><th>Star</th><th class="n">Value</th><th class="n">Partner rank</th><th class="n">Map win</th></tr></thead><tbody></tbody></table></div></div></div>
+  <div class="card"><h3>Check a team</h3>
+    <p class="small muted" style="margin:.3rem 0 .8rem">Pick a Turkish top-1000 player or one rated on the <a href="index.html#rate-h">overview page</a>. For anyone else type a global rank such as <span class="mono">#45000</span> or pp such as <span class="mono">9500pp</span> (treated as typical for that rank or pp).</p>
+    <div class="team">
+      <div class="ctl"><label for="t1">Player 1</label><input id="t1" type="text" list="plist" value="Raikouhou"></div>
+      <div class="ctl"><label for="t2">Player 2</label><input id="t2" type="text" list="plist" value="#120000"></div>
+      <datalist id="plist"></datalist>
+    </div>
+    <div id="teamOut" style="margin-top:1rem"></div></div>
+</section>
+
+<section aria-labelledby="tbl-h">
+  <div class="sec-head"><h2 id="tbl-h">Every player’s value</h2>
+  <p class="ink2">Value from own pp at the current t, w and m; “vs own pp” is how much the curve takes off or adds. Skill is shown for comparison only; this formula does not use it. Players rated on the overview page are listed too.</p></div>
+  <div class="tools">
+    <input id="q" type="text" placeholder="Search player" aria-label="Search player">
+    <div class="seg" id="src" role="group" aria-label="Filter by data source">
+      <button type="button" data-s="all" aria-pressed="true">All</button>
+      <button type="button" data-s="m" aria-pressed="false">Measured</button>
+      <button type="button" data-s="x" aria-pressed="false">Estimated</button>
+    </div>
+    <span class="small muted" id="count"></span>
+  </div>
+  <div class="tablebox"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="supply-h">
+  <div class="sec-head"><h2 id="supply-h">Are there enough players for this cap?</h2>
+  <p class="ink2">A higher cap is fairer, but a team only counts if its value lands near the cap, and Turkey has only so many players strong enough to get there. This drafts the Turkish players into teams of two, each player on one team: the strongest player left takes the cheapest teammate that brings the pair near the cap, again and again. That is about the most an organiser could build; teams that form on their own will usually land fewer. Then only the teams wanted are kept, and the players nobody took are swapped in to lift each team as close to the cap as it goes.</p></div>
+  <div class="card sim" id="supplyCtl">
+    <div class="tools">
+      <div class="ctl"><label for="sTarget">Teams wanted</label><input id="sTarget" type="number" min="2" max="64" step="1" value="16"></div>
+      <div class="ctl"><label for="sTol">Near the cap</label><div class="row"><input id="sTol" type="range" min="1" max="20" step="1" value="5"><output id="sTolO"></output></div><span class="small muted" id="sTolS">at most this far below the cap</span></div>
+      <div class="ctl"><label>Who can sign up</label>
+        <div class="seg" id="sPool" role="group" aria-label="Players who can sign up">
+          <button type="button" data-s="m" aria-pressed="true">Played o!TR matches <span class="ct"></span></button>
+          <button type="button" data-s="all" aria-pressed="false">TR top 1000 <span class="ct"></span></button>
+        </div><span class="small muted">o!TR matches in the selected data window</span></div>
+      <div class="ctl"><label for="sN">Sign-ups</label><div class="row"><input id="sN" type="range" min="9" max="156" step="1" value="50"><output id="sNO"></output></div><span class="small muted">drawn at random from that pool, 200 times</span></div>
+    </div>
+  </div>
+  <div class="verdict" id="supply"></div>
+  <div class="card"><div class="legend" id="supplyLegend"></div><div id="supplyChart"></div>
+    <p class="small muted">Hover for each cap’s numbers and the stars’ average drift from 50% there. Players outside the TR top 1000 aren’t in the data, so the cheapest teammate here is about TR #1000 (4,866pp). That is why the count falls at low caps, where teams need cheaper players than the data holds, and why a star too expensive for any other player on the list sits out. Weaker Turkish sign-ups would lift the left side of the curve and let those stars play.</p></div>
+  <div class="card"><div class="draft-head"><h3>A draft from one sign-up list</h3>
+      <div class="draft-ctl"><div class="ctl"><label for="draftPick">Sign-up list</label><select id="draftPick"></select></div>
+        <button type="button" class="btn" id="draftNew">New random list</button>
+        <button type="button" class="btn ghost" id="draftClear">Clear saved lists</button></div></div>
+    <p class="small muted" id="draftNote" style="margin:.3rem 0 .6rem"></p>
+    <div class="tablebox" style="max-height:420px"><table id="draft"><thead><tr><th class="n">#</th><th>Player</th><th>Player</th><th class="n">Team value</th><th class="n" title="Average map win against every other team in this draft">vs the field</th><th class="n" title="Map win against two typical players worth half the cap each">vs 2 equal cap players</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<section aria-labelledby="method-h">
+  <div class="sec-head"><h2 id="method-h">How the pp curve formula works</h2></div>
+  <div class="card prose">
+    <span class="formula">value = pp − (1 − m) · w · ln(1 + exp((pp − t) ÷ w))
+
+t = <span data-pc="t">13,550</span>   the turn: where the bend is at its middle
+w = <span data-pc="w">500</span>      the turn width, an exponential scale in pp; the turn starts at about t − 2.2·w = <span data-pc="start">12,451</span>pp
+m = <span data-pc="m">0.08</span>     the slope after the turn: what each extra pp is worth well above t
+<span data-pc="cap">20,000</span> cap: a <span data-pc="T">19,923</span>pp top player is worth <span data-pc="vT">14,060</span>, so the weakest partner anyone needs is <span data-pc="floor">#69,369</span>
+a <span data-pc="half">10,000</span>pp player is worth <span data-pc="v10">10,000</span></span>
+    <p><b>One smooth formula, own pp only.</b> No rank, no match scores, no pieces. Well below the turn a player counts at almost exactly their pp: the discount there is tiny and grows exponentially, like exp((pp − t) ÷ w), so with a small w it stays near zero until just before t and then the curve turns sharply. Well above the turn each extra pp is worth m. The slope moves smoothly from 1 to m and never drops below m, so more pp never costs less.</p>
+    <p><b>No floor setting.</b> t, w and m decide everything. The top-pp player needs the weakest partner of anyone, so that partner is the floor; it is shown on the chart and updates as you drag. A team is legal when its two values add up to no more than the cap.</p>
+    <p><b>Where the defaults come from.</b> t = 13,550, w = 500 and m = 0.08 were fitted to four targets at a 20,000 cap: two 10,000pp players fill the cap exactly (a 10,000pp player is worth 10,000), Raikouhou’s weakest partner lands in #60,000–80,000 (about #69,000), spray-’s in #40,000–60,000 (about #50,000), and Shinkiro’s in #40,000–60,000. The last one can’t be met from pp alone: with 11,654pp, a #40,000–60,000 partner would need him worth more than his own pp while 10,000pp stays at 10,000, so the curve counts him at about his pp and he gets a partner near #19,000. Putting spray- and Raikouhou’s partners only 20,000 ranks apart makes the curve nearly flat above the turn: everyone from about 13,500 to 20,000pp costs 13,400–14,100. w = 500 is about as smooth as these targets allow; from w ≈ 1,000 no t and m reach both.</p>
+    <p><b>Picking the numbers yourself.</b> To let the top player (T pp) reach a partner of Q pp at the cap for a given t and w: m = 1 − (T − (cap − Q)) ÷ (w · ln(1 + exp((T − t) ÷ w))). That is what the top handle does. The fairness chart shows how fair each m is at the current turn and width, judged by measured skill; the formula itself never sees skill, so a player who outplays their pp costs the same as one who doesn’t. <a href="skillpp.html">Skill-pp</a> does see it.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -188,7 +188,7 @@ Everything slow runs in parallel (`par.py`; `WORKERS`, default all cores but 8).
 
 The dashboard has an overview page (`index.html`: ratings, map predictor, rate any
 player, charts, validation, method) and one page per formula (`skillpp.html`,
-`rank.html`, `hybrid.html`, `skill.html`), each with only the settings that formula
+`ppcurve.html`, `rank.html`, `hybrid.html`, `skill.html`), each with only the settings that formula
 uses. All pages share `app.css` and `app.js`; the team cap, pool level and mappool
 carry over between pages (browser storage).
 
@@ -249,6 +249,16 @@ cap 20,000: ±3.0% at c = 0, ±4.7% at c = −0.5, ±6.5% at c = −1.
 Other formulas:
 
 * **Rank**: `26911 − 1890·ln(rank+K) − 1890·K/(rank+K)` (the existing formula).
+* **pp curve**: own pp only, one smooth formula
+  `value = pp − (1 − m)·w·ln(1 + exp((pp − t)/w))`: about own pp below the turn t, slope m
+  well above it; the width w is an exponential scale (the turn starts near t − 2.2·w).
+  t, w and m are typed in or set by dragging handles on the curve; there is no floor
+  setting (the weakest teammate needed is whoever fills the cap next to the top-pp player).
+  Defaults for teams of two (t = 13,550, w = 500, m = 0.08) were fitted to: 10,000pp worth
+  exactly 10,000; Raikouhou's partner #60k–80k (gets ~#69k); spray-'s #40k–60k (~#50k).
+  Shinkiro's #40k–60k target can't be met from pp alone (11,654pp; he gets ~#19k). For a
+  given t and w, `m = 1 − (T − (cap − (N−1)·Q)) / (w·ln(1 + exp((T − t)/w)))` lets the top
+  player (T pp) reach partners of Q pp. Teams of three keep t = 11,000, w = 500, m = 0.81.
 * **Skill**: `α + β·E[share]`, the straight-line fit of the rank formula to
   typical skill at this K, applied to the measured skill.
 * **Hybrid**: `Rank value + λ·β·(E[share | measured skill] − E[share | typical for rank])`.
