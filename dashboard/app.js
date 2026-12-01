@@ -567,9 +567,60 @@ function renderVerdict(){
     <span class="small ink2">${worst?`${worst.p.u} with a #${fmt(worst.t.rp)} partner`:"No star can register at these settings."}</span></div>`;
 }
 function renderStars(){
-  $("#stars tbody").innerHTML=stars.map(p=>{const t=starTest(p);
+  const tests=stars.map(p=>({p,t:starTest(p)}));
+  // pages with #starGrid show each star as a compact two-line cell, wrapping across the width (a few rows tall)
+  const grid=$("#starGrid");
+  if(grid){
+    const k=r=>`#${fmt(r/1000,r<10000?1:0)}k`;
+    grid.innerHTML=tests.map(({p,t})=>{ const w=t.ok?t.win:null;
+      const tip=t.ok?`${p.u} (#${fmt(p.gr)}): worth ${fmt(t.vs)}, best partner #${fmt(t.rp)} (${fmt(ppAt(t.rp))}pp), wins ${(w*100).toFixed(1)}% of maps against two equal cap players`
+        :`${p.u} (#${fmt(p.gr)}): worth ${fmt(t.vs)}, can’t register: ${t.need>=4.9e7?"no partner is cheap enough":"needs a partner ranked #"+fmt(t.need)}`;
+      return `<div class="sg-cell" role="listitem" title="${tip}"><div class="sg-top"><b>${p.u}</b><span class="pill ${winCls(w)}">${w==null?"out":(w*100).toFixed(0)+"%"}</span></div>
+        <div class="sg-sub mono">${fmt(t.vs)} · ${t.ok?"+ "+k(t.rp):(t.need>=4.9e7?"no partner":"needs "+k(t.need))}</div></div>`; }).join("");
+    return;
+  }
+  $("#stars tbody").innerHTML=tests.map(({p,t})=>{
     const w=t.ok?t.win:null; const cls=w==null?"no":Math.abs(w-.5)<=.03?"ok":Math.abs(w-.5)<=.08?"mid":"no";
     return `<tr><td>${p.u} <span class="muted small">#${fmt(p.gr)}</span></td><td class="n">${fmt(t.vs)}</td><td class="n">${t.ok?"#"+fmt(t.rp):"<span class='muted'>"+(t.need>=4.9e7?"no partner cheap enough":"needs #"+fmt(t.need))+"</span>"}</td><td class="n"><span class="pill ${cls}">${w==null?"can’t register":(w*100).toFixed(0)+"%"}</span></td></tr>`}).join("");
+}
+// Crosshair for a row-vs-column table: pointing at a cell lights its row and column and dims the rest, so one team
+// can be followed across the matrix. Pointing at a row name lights the row, at a column number the column.
+// Attached once per table; the table body is re-rendered freely underneath it.
+function h2hCrosshair(table){
+  if(table.dataset.crosshair) return; table.dataset.crosshair="1";
+  const clear=()=>{ table.classList.remove("hl"); table.querySelectorAll(".hl-row,.hl-col").forEach(e=>e.classList.remove("hl-row","hl-col")); };
+  table.addEventListener("mouseover",ev=>{
+    const c=ev.target.closest("td,th"); if(!c||!table.contains(c)) return;
+    const tr=c.parentElement, inHead=!!c.closest("thead"), ci=c.cellIndex, nCols=table.tHead.rows[0].cells.length;
+    clear(); table.classList.add("hl");
+    if(!inHead) tr.classList.add("hl-row");
+    if(ci>0 && ci<nCols-1) for(const row of table.rows){ const cell=row.cells[ci]; if(row.cells.length===nCols && cell) cell.classList.add("hl-col"); }
+  });
+  table.addEventListener("mouseleave",clear);
+}
+// Star teams against each other (2-player formula pages with #starH2H): each top-20 star registers with the strongest
+// partner the cap allows (a typical player at that rank); a cell is the row team's map win against the column team.
+// Rows are sorted by the average against the other registered star teams, so a fair cap reads as a pale, flat table.
+function renderStarH2H(){
+  const el=$("#starH2H"); if(!el) return;
+  const teams=stars.map(p=>{ const t=starTest(p); return {p, t, side:t.ok?[p.th,thTyp(t.rp)]:null}; });
+  const ok=teams.filter(x=>x.side), out=teams.filter(x=>!x.side);
+  const W=ok.map(a=>ok.map(b=>a===b?null:mapWin(a.side,b.side)));
+  ok.forEach((a,i)=>{ const ws=W[i].filter(w=>w!=null); a.field=ws.length?d3.mean(ws):null; a.row=W[i]; a.idx=i; });
+  ok.sort((a,b)=>b.field-a.field);
+  const k=r=>`#${fmt(r/1000,r<10000?1:0)}k`;
+  const name=x=>`${x.p.u} + ${x.side?"#"+fmt(x.t.rp):"no partner"}`;
+  const cell=(a,b)=>{ if(a===b) return `<td class="n diag">–</td>`; const w=a.row[b.idx];
+    return h2hCell(w,`${name(a)} wins ${(w*100).toFixed(1)}% of maps against ${name(b)}`,""); };
+  el.innerHTML=`<thead><tr><th scope="col">Row team vs</th>${ok.map((b,j)=>`<th scope="col" class="n" title="${name(b)}">${j+1}</th>`).join("")}<th scope="col" class="n field" title="Average map win against the other star teams">vs field</th></tr></thead>
+    <tbody>${ok.map((a,i)=>`<tr><th scope="row" title="${name(a)}"><span class="muted mono">${i+1}</span> ${a.p.u} <span class="muted small mono">+ ${k(a.t.rp)}</span></th>${ok.map(b=>cell(a,b)).join("")}<td class="n field"><span class="pill ${winCls(a.field)}">${a.field==null?"–":(a.field*100).toFixed(0)+"%"}</span></td></tr>`).join("")}
+    ${out.map(x=>`<tr><th scope="row"><span class="muted mono">–</span> ${x.p.u}</th><td class="n muted" colspan="${ok.length+1}" style="text-align:left">can’t register at this cap: ${x.t.need>=4.9e7?"no partner is cheap enough":"needs a partner ranked #"+fmt(x.t.need)}</td></tr>`).join("")}</tbody>`;
+  h2hCrosshair(el);
+  const note=$("#starH2HNote"); if(!note) return;
+  if(ok.length<2){ note.textContent="Fewer than two star teams can register at these settings."; return; }
+  const all=W.flat().filter(w=>w!=null), fair=all.filter(w=>Math.abs(w-.5)<=.03).length/all.length;
+  const hi=ok[0], lo=ok[ok.length-1];
+  note.innerHTML=`On ${poolLabel()} the strongest star team is <b>${hi.p.u}</b> with a ${k(hi.t.rp)} partner, winning ${(hi.field*100).toFixed(0)}% of maps against the other star teams; the weakest is <b>${lo.p.u}</b> with a ${k(lo.t.rp)} partner at ${(lo.field*100).toFixed(0)}%. ${(fair*100).toFixed(0)}% of pairings are within 3 points of even.`;
 }
 function renderK(){
   const el=$("#kchart"); if(!el) return; el.innerHTML="";
@@ -833,7 +884,7 @@ function renderShapes(all,eq){
     </article>`}).join("");
 }
 // a cell of a row-vs-column map-win table: blue favours the row team, orange the column team
-const h2hCell = (w, tip) => `<td class="n" style="background:color-mix(in srgb,var(${w>=.5?"--s1":"--s2"}) ${(Math.min(1,Math.abs(w-.5)/.3)*40).toFixed(0)}%,transparent)" title="${tip}">${(w*100).toFixed(0)}%</td>`;
+const h2hCell = (w, tip, unit="%") => `<td class="n" style="background:color-mix(in srgb,var(${w>=.5?"--s1":"--s2"}) ${(Math.min(1,Math.abs(w-.5)/.3)*40).toFixed(0)}%,transparent)" title="${tip}">${(w*100).toFixed(0)}${unit}</td>`;
 function renderH2H(all){
   const el=$("#h2h"); if(!el) return;
   const nm=r=>SHAPE[r.k].name(STAR3.u);
@@ -1372,7 +1423,7 @@ function renderSppRef(){
 }
 function update(){
   AF=affine(S.K); save(); syncOut(); rowsComputed(); renderTable();
-  if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderTeam(); scheduleSupply();} renderK(); renderPC();}
+  if(FORM){renderEq(); if(N===3) render3(); else {renderVerdict(); renderStars(); renderStarH2H(); renderTeam(); scheduleSupply();} renderK(); renderPC();}
   else if(DRAFT) scheduleDraftSim();
   else {renderRated(); renderMap(); if(S.sel) renderDetail();}
 }
